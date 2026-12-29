@@ -1,5 +1,8 @@
 # Set up your own Google OAuth client
 
+This page creates the "Google sign-in file" that MailVault needs. Google calls it an *OAuth client*. Follow the steps in
+order; you don't need to understand every term.
+
 MailVault does not ship with Google credentials. Every person or team that runs it creates their own Google Cloud
 project and OAuth client. It is free and takes about 10 minutes. You need a Google account; it can be the same
 Gmail account you want to clean up.
@@ -66,8 +69,8 @@ verified (it is your own app): click **Continue**, tick the permission boxes and
 | Requirements | None | Homepage and privacy policy URL on an authorised domain |
 
 Independently of Google, MailVault forgets a saved Gmail connection after 30 days (`--max-connection-days`) and a
-Drive connection after 7 days, so you sign in again then. For your own use, Testing is fine; to avoid Google's
-7-day expiry, open **Audience** and click **Publish app**. Internal (Workspace) apps have neither the 7-day expiry
+Drive connection after 7 days, so you sign in again then. For your own use, Testing is fine: you only sign in again
+once a week. **Audience → Publish app** avoids that, but Google may first ask for a homepage and privacy policy. Internal (Workspace) apps have neither the 7-day expiry
 nor the warning screen.
 
 ## Sharing with other people

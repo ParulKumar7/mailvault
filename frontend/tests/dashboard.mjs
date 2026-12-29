@@ -47,14 +47,14 @@ const rowsPage1 = [
     id: 'a3',
     message_id: 'm3',
     part: '1',
-    name: 'reference.png',
+    name: 'signed-contract.png',
     type: 'image/png',
     category: 'images',
     bytes: 5_100_000,
     eligible: false,
     protected_reason: 'A legal or financial subject matched.',
-    sender: 'design@example.test',
-    subject: 'Reference images',
+    sender: 'legal@example.test',
+    subject: 'Signed contract, scanned',
     date,
     labels: ['TRASH'],
     thread_id: 't3',
@@ -437,7 +437,7 @@ try {
   await nav('Attachments');
   await page.getByText('workshop-recording.mp4').waitFor();
   await page.getByText('Protected: A legal or financial subject matched.').waitFor();
-  assert.equal(await page.getByLabel('Select reference.png').isDisabled(), false); // protected rows can be downloaded
+  assert.equal(await page.getByLabel('Select signed-contract.png').isDisabled(), false); // protected rows can be downloaded
   await page.getByRole('button', { name: /^Images/ }).click();
   await page.getByText('workshop-recording.mp4').waitFor({ state: 'detached' });
   assert.equal(attachmentQueries.at(-1).types, 'images');
@@ -469,11 +469,11 @@ try {
   assert.deepEqual(presets, []);
 
   // Protected row: download is allowed, removal is not offered for it.
-  await page.getByLabel('Select reference.png').check();
+  await page.getByLabel('Select signed-contract.png').check();
   await page.getByRole('button', { name: 'Remove 0 attachments (0 B)' }).waitFor();
   assert.equal(await page.getByRole('button', { name: /^Remove 0 attachments/ }).isDisabled(), true);
   await page.getByText('1 protected file(s) can be downloaded but not removed.').waitFor();
-  await page.getByLabel('Select reference.png').uncheck();
+  await page.getByLabel('Select signed-contract.png').uncheck();
   await page.getByLabel('Select all removable (2)').check();
   await page.getByRole('button', { name: 'Remove 2 attachments (41 MB)' }).waitFor();
   await page.getByText('Download only: nothing is changed in Gmail.').waitFor();
@@ -541,7 +541,7 @@ try {
   await page.getByText('freeing about').waitFor();
   assert.deepEqual(planBodies[0].kinds, ['images', 'documents', 'spreadsheets', 'archives', 'audio', 'other']);
   assert.equal(planBodies[0].min_bytes, 1_000_000);
-  await page.screenshot({ path: fileURLToPath(new URL('cleanup-plan.png', screenshots)) });
+  await page.screenshot({ path: fileURLToPath(new URL('cleanup-plan.png', screenshots)), clip: { x: 0, y: 0, width: 1440, height: 740 } });
   await page.getByRole('button', { name: 'Remove attachments from 2 email(s)' }).click();
   await page.getByRole('dialog').waitFor();
   await page.screenshot({ path: fileURLToPath(new URL('confirm.png', screenshots)) });
@@ -624,6 +624,7 @@ try {
   // With Drive connected, linked attachments go to Drive by default
   driveOn = true;
   const drive = await context.newPage();
+  await drive.addInitScript(() => localStorage.setItem('mailvault.account', 'mailvault@example.test'));
   await drive.goto(origin);
   await drive.getByRole('navigation').getByRole('button', { name: 'Free up space' }).click();
   await drive.getByLabel('Save attachments to a linked folder and link them in the email').check();

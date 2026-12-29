@@ -181,7 +181,7 @@ export function Cleanup({ token, busy, enabled, account, driveConnected = false,
       <section className="card">
         <p>
           Every original is saved locally first and kept in Trash, and protected mail (legal, financial, signed or on
-          your exclusion list) is never touched.
+          your exclusion list) is skipped.
         </p>
         {!enabled && <p className="muted">Connect Gmail in Settings first.</p>}
         <div className="stack">

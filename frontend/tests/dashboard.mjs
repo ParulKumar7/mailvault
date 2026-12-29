@@ -126,6 +126,7 @@ let presets = [];
 let reinserted = false;
 const removed = [];
 let lobby = false;
+let driveOn = false;
 let relinked = false;
 const relinkBodies = [];
 const googleSignIns = [];
@@ -174,7 +175,7 @@ try {
           json: { token: 'fixture-token', account: null, no_accounts: true, connection_saved: false },
         });
       return route.fulfill({
-        json: { token: 'fixture-token', account, connection_saved: true, drive_connected: false },
+        json: { token: 'fixture-token', account, connection_saved: true, drive_connected: driveOn },
       });
     }
     if (pathname === '/api/relink/scan') {
@@ -617,7 +618,19 @@ try {
   await page.getByText('Rebuilt 1 link.').waitFor();
   await page.getByText("2 email(s) with Drive links: 2 link(s) work, 0 in Drive's Trash, 0 deleted.").waitFor();
   assert.equal(relinkBodies.at(-1).apply, true);
+  await page.waitForTimeout(700);
   await page.screenshot({ path: fileURLToPath(new URL('relink.png', screenshots)), fullPage: false });
+
+  // With Drive connected, linked attachments go to Drive by default
+  driveOn = true;
+  const drive = await context.newPage();
+  await drive.goto(origin);
+  await drive.getByRole('navigation').getByRole('button', { name: 'Free up space' }).click();
+  await drive.getByLabel('Save attachments to a linked folder and link them in the email').check();
+  assert.equal(await drive.getByRole('radio', { name: 'Google Drive' }).isChecked(), true);
+  await drive.screenshot({ path: fileURLToPath(new URL('drive.png', screenshots)) });
+  await drive.close();
+  driveOn = false;
 
   // Cards are folded until clicked
   const folded = await context.newPage();

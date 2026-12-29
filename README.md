@@ -9,6 +9,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/GOOGLE_SETUP.md">Google setup</a> ·
+  <a href="#keep-your-files-in-google-drive">Google Drive</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#safety">Safety</a> ·
   <a href="#faq">FAQ</a> ·
@@ -27,7 +28,8 @@
 
 Gmail full? Large attachments are often the reason. MailVault takes the big files out of your emails but **leaves the
 emails themselves in Gmail**, in the same conversations. Before it changes anything, it saves a complete copy of each
-email on your PC, so you can put it back later.
+email on your PC, so you can put it back later. If you like, the files can move to your **Google Drive**, with links to
+them in the email.
 
 How it works:
 
@@ -50,15 +52,37 @@ file is like a key that lets your own copy of MailVault talk to your Gmail. The
 
 **Your privacy:** there is no MailVault server or account. Your mail travels only between your PC and Google.
 
+## Keep your files in Google Drive
+
+You don't have to choose between a full mailbox and losing quick access to your files. MailVault can move attachments
+to your own Google Drive and put links to them in the email.
+
+<p align="center">
+  <img src="docs/media/drive-links.png" alt="The same email before, with two attachments, and after, with Google Drive links in their place" width="85%">
+</p>
+
+- The files stay one click away, right in the email, on your phone or any computer.
+- They go into one folder, "MailVault attachments", so big files are easy to find and sort out.
+- They stay private to you. MailVault can only see files it created, not the rest of your Drive.
+- Each upload is checked, and your PC still keeps the full original email.
+- If you delete a file from Drive by mistake, pick your own copy of it and MailVault repairs the link.
+
+**About storage:** Gmail and Drive share the same Google storage, so moving files to Drive tidies your mailbox but does
+not free space until you delete files there. To free space right away, remove attachments without links or keep them in
+a folder on your PC.
+
+To turn it on, open **Settings** and choose **Connect Google Drive**. It needs one extra step in your Google project;
+see [Google Drive setup](docs/GOOGLE_SETUP.md#optional-google-drive).
+
 ## Features
 
 - Find every attachment that can be removed, see the total size, and clear them after one confirmation.
 - Or pick files yourself, filtered by type, size, sender, age or name.
+- Move attachments to your own Google Drive and link them from the email.
 - Save attachments to your PC without changing anything in Gmail.
 - Put an original email back, undo a whole batch, or bring an email back even after Trash was emptied.
 - Signed or encrypted mail and common legal and financial emails are skipped, along with any senders, subjects or
   labels you list.
-- Optionally keep the removed files in your own Google Drive, linked from the email.
 - Use several Gmail accounts, in a light or dark theme.
 
 ## Screenshots
@@ -68,6 +92,8 @@ file is like a key that lets your own copy of MailVault talk to your Gmail. The
 | ![Overview in the dark theme](docs/screenshots/overview.png) | ![Attachment browser](docs/screenshots/attachments.png) |
 | **Free up space: preview** | **Restore** |
 | ![Free up space plan](docs/screenshots/cleanup-plan.png) | ![Restore centre](docs/screenshots/restore.png) |
+| **Google Drive option** | **Rebuild Drive links** |
+| ![Choosing Google Drive for removed attachments](docs/screenshots/drive.png) | ![Rebuild Drive links tool](docs/screenshots/relink.png) |
 
 All screenshots use synthetic data from the test suite.
 
@@ -222,13 +248,6 @@ after the preview; the dashboard's **Free up space** removes only what its previ
 </details>
 
 </details>
-
-## Google Drive links (optional)
-
-Settings → **Connect Google Drive** asks for one extra, separate permission, `drive.file`, which only covers files
-MailVault creates. Enable the Google Drive API and add the `drive.file` scope in your Google Cloud project first
-(see [the setup guide](docs/GOOGLE_SETUP.md#optional-google-drive)). Drive shares your 15 GB with Gmail, so moving
-files to Drive does not free quota by itself; choose no links or a local folder to actually free space.
 
 ## Sharing your copy
 

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Google sign-in or setup problem
+    url: https://github.com/ParulKumar7/mailvault/blob/main/docs/GOOGLE_SETUP.md#troubleshooting
+    about: Most sign-in errors are fixed in the setup guide's troubleshooting table.

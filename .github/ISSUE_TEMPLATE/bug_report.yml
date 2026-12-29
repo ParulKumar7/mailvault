@@ -1,0 +1,32 @@
+name: Bug report
+description: Something did not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep personal data out of public issues. Do not paste: email content or addresses, client_secret files or their file names, tokens, the sign-in link (http://127.0.0.1:...?key=...), or folder paths that contain your Windows user name (replace them with C:\Users\you). For security problems use a private security advisory instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: version
+    attributes:
+      label: MailVault version or commit
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message or console output (remove the sign-in link, email addresses, file names of your Google client file and paths with your user name)
+      render: text

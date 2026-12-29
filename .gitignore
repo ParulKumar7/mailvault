@@ -1,0 +1,49 @@
+# Google credentials and sign-ins: never commit
+client_secret*.json
+credentials.json
+token*.json
+*.dpapi
+.env
+.env.*
+
+# MailVault data (journals, backups, archives, logs)
+.mailvault/
+.mailvault-deps/
+mailvault-test-backups/
+*.sqlite3
+*.sqlite3-*
+*.eml
+security.log*
+
+# Built packages and exports
+package/
+public-repo/
+*.zip
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Dashboard
+frontend/node_modules/
+frontend/dist/
+test-results/
+playwright-report/
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Reports and exports MailVault can write (may contain senders and subjects); keep them outside the clone
+scan-*.json
+bundle-manifest.json
+mailvault-report.csv
+mailvault-attachments*.zip
+mailvault.lock
+manifest.json

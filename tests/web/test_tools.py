@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from mailvault.storage.archive import Archive
 from mailvault.web.server import create_app
 
+
 ACCOUNT = "a@example.test"
 
 

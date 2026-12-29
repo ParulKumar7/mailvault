@@ -28,7 +28,7 @@ HEADER_PART = re.compile(r"^sha256=([0-9a-f]{64}); size=(\d{1,12}); url=(\S+)$")
 HTML_ROW = re.compile(r'<a href="([^"]+)">([^<]*)</a> <span style="color:#5f6368">\(([^)]*)\)</span>')
 PLAIN_ROW = re.compile(r"^- (.+) \(([^()\r\n]*)\)\r?\n  (https://\S+)", re.MULTILINE)
 OLD_PLAIN_ROW = re.compile(r"^- (.+) \((\d{1,12}) bytes, SHA-256 ([0-9a-f]{64})\)\r?\n  Link: (https://\S+)", re.MULTILINE)
-MAX_FILE_BYTES = 60_000_000  # Gmail never had a larger attachment; also caps what a zip member may expand to
+MAX_FILE_BYTES = 60_000_000  # above Gmail's own limit
 MAX_FILES = 5000
 
 
@@ -93,7 +93,7 @@ def read_links(raw: bytes) -> list[Link]:
         rows = [(name, size, url) for name, size, url in PLAIN_ROW.findall(body_text(plain))]
     if not rows and html_body is not None:
         rows = [(html.unescape(name), size, html.unescape(url)) for url, name, size in HTML_ROW.findall(body_text(html_body))]
-    if plain is not None:  # the first format: size in bytes and full SHA-256 in the text (exact, like the header)
+    if plain is not None:  # first link format
         for name, size, sha, url in OLD_PLAIN_ROW.findall(body_text(plain)):
             match = DRIVE_LINK.fullmatch(url)
             if match and url not in found:
@@ -137,7 +137,7 @@ def collect(paths) -> list[Picked]:
                             raise RelinkError(f"Pick at most {MAX_FILES} files at a time.")
                 continue
             except zipfile.BadZipFile:
-                pass  # not a real zip: treat it as an ordinary file (it may itself be an attachment)
+                pass  # not a zip after all
         if path.stat().st_size > MAX_FILE_BYTES:
             continue
         out.append(_describe(path, None, path.name, path.read_bytes()))

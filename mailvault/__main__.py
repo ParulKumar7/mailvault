@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 
-if not __package__:  # started by folder path, so the package itself is not importable yet
+if not __package__:  # run by folder path
     sys.path[0] = str(Path(__file__).resolve().parent.parent)
 
 from mailvault.cli import main  # noqa: E402

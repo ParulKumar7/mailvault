@@ -116,7 +116,7 @@ def build(output: Path, with_python: bool, with_secret: bool = False):
     archive.unlink(missing_ok=True)
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
         for path in sorted(folder.rglob("*")):
-            if path.is_file():  # fixed entry dates: the zip must not reveal when or in which timezone it was built
+            if path.is_file():  # don't reveal the build time
                 entry = zipfile.ZipInfo((Path("MailVault") / path.relative_to(folder)).as_posix(), FIXED_DATE)
                 entry.compress_type = zipfile.ZIP_DEFLATED
                 entry.external_attr = 0o644 << 16

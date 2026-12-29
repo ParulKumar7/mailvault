@@ -1,4 +1,5 @@
 """First run with no accounts, and 'Sign in with Google' (the address comes from Google, not typed)."""
+
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -80,7 +81,7 @@ class SignInTests(TestCase):
         self.assertEqual(session["account"], "new.person@example.com")
         self.assertTrue(session["connection_saved"])
 
-    def test_sign_in_for_known_account_replaces_token_without_duplicate(self):
+    def test_signing_in_again_replaces_the_token(self):
         self.accounts.add("new.person@example.com")
         client, token = self.client()
         for label in ("one", "two"):

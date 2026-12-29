@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { request } from './api';
-import { Collapsible, useConfirm } from './ui';
+import { Collapsible, plural, useConfirm } from './ui';
 
 interface LinkRow {
   name: string;
@@ -129,9 +129,9 @@ export function RelinkCard({ token, busy, work, setNotice }: Props) {
       const restored = reply.results.reduce((sum, item) => sum + (item.restored_from_drive_trash ?? 0), 0);
       const failed = reply.results.filter(item => item.error).length;
       setNotice(
-        `Rebuilt ${relinked} link${relinked === 1 ? '' : 's'}${restored ? `, restored ${restored} from Drive's Trash` : ''}${failed ? `; ${failed} email(s) could not be fixed (see below)` : ''}.`,
+        `Rebuilt ${plural(relinked, 'link')}${restored ? `, restored ${restored} from Drive's Trash` : ''}${failed ? `; ${plural(failed, 'email')} could not be fixed (see below)` : ''}.`,
       );
-      // Re-check only the emails just touched (new copies included), not the whole mailbox again.
+      // Re-check only the emails just changed.
       const touched = reply.results.map(item => item.operation?.details?.candidate_id ?? item.copy_id);
       const fresh = (await request<{ emails: EmailLinks[] }>('/api/relink/scan', token, { copy_ids: touched })).emails;
       setEmails(old => [
@@ -171,7 +171,7 @@ export function RelinkCard({ token, busy, work, setNotice }: Props) {
         <p role="status">
           {emails.length === 0
             ? 'No emails with Google Drive links yet.'
-            : `${emails.length} email(s) with Drive links: ${count('ok')} link(s) work, ${count('trashed')} in Drive's Trash, ${count('gone')} deleted.`}
+            : `${plural(emails.length, 'email')} with Drive links: ${count('ok')} working, ${count('trashed')} in Drive's Trash, ${count('gone')} deleted.`}
         </p>
       )}
       {emails && broken.length > 0 && !preview && (
@@ -194,7 +194,7 @@ export function RelinkCard({ token, busy, work, setNotice }: Props) {
       )}
       {files.length > 0 && (
         <p className="muted">
-          {files.length} file(s) chosen: {files.slice(0, 5).map(fileName).join(', ')}
+          {plural(files.length, 'file')} chosen: {files.slice(0, 5).map(fileName).join(', ')}
           {files.length > 5 ? ', …' : ''}{' '}
           <button
             type="button"

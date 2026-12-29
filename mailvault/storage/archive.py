@@ -74,7 +74,7 @@ class Archive:
             metadata = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
             if disk_usage(self.directory).free < len(raw) + len(metadata):
                 raise OSError(ENOSPC, "Insufficient free space for the EML and its manifest.")
-            # Stage on the same volume so publication is a single directory rename.
+            # Stage on the same volume so the final rename is atomic.
             with TemporaryDirectory(prefix=".staging-", dir=self.directory) as temp:
                 staged = Path(temp) / "backup"
                 staged.mkdir()

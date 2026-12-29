@@ -9,6 +9,8 @@ export function bytes(amount: number) {
   return `${(amount / 1000 ** unit).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${units[unit]}`;
 }
 
+export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
 export const CATEGORIES = ['images', 'documents', 'spreadsheets', 'archives', 'video', 'audio', 'other'] as const;
 export const categoryLabel = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 export const categoryIndex = (name: string) => {

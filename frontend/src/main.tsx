@@ -139,7 +139,7 @@ function Overview({ token, enabled, go }: { token: string; enabled: boolean; go:
   const [cursor, setCursor] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const latest = useRef(0);
-  // Gmail cannot total attachments in one call, so the overview adds up pages of emails ("Scan more" continues).
+  // Gmail has no attachment total, so add it up page by page.
   function scan(from: string | null) {
     setScanning(true);
     setError('');

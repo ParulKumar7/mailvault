@@ -68,7 +68,7 @@ class LocalStore:
             raise ValueError("Attachment bytes do not match their SHA-256.")
         target = self.path(name, sha256)
         if self.verify(name, sha256):
-            return target.as_uri()  # identical content is already stored; a damaged file is rewritten below
+            return target.as_uri()  # already stored
         target.parent.mkdir(parents=True, exist_ok=True)
         handle, temp = tempfile.mkstemp(prefix=".tmp-", dir=target.parent)
         try:

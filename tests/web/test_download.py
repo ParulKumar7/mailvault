@@ -4,12 +4,12 @@ import csv
 import hashlib
 import io
 import zipfile
-from unittest import TestCase
 from unittest.mock import MagicMock
 
 from mailvault import tools
 from mailvault.gmail import attachments as browser
-from test_attachment_browser import (Base, FakeMessages, attachment, fake_ops, gmail_message, http_error)
+from tests.web.test_attachments import Base, FakeMessages, attachment, fake_ops, gmail_message, http_error
+
 
 CON_NAME = "CON"
 LONG = "x" * 300 + ".pdf"
@@ -67,7 +67,7 @@ class NameTests(Base):
         self.assertIn("a (3).pdf", folded)
         self.assertEqual(len({name.casefold() for name in saved}), 10)
 
-    def test_folder_per_message_is_dated_sanitized_capped_and_unique(self):
+    def test_message_folder_names(self):
         hostile = gmail_message("m1", [attachment("a.txt", "text/plain", 1)], subject='Re: a/b\\c:d*?"' + "s" * 300,
                                 sender='"Zoë <x>" <zoe@example.org>')
         twin = gmail_message("m2", [attachment("b.txt", "text/plain", 1)], subject="Holiday", sender="Ann <ann@example.org>")
@@ -116,7 +116,7 @@ class DownloadTests(Base):
     def spooled(self):
         return list(self.args.state.glob("download-*.zip"))
 
-    def test_zip_download_includes_protected_rows_changes_nothing_and_cleans_up(self):
+    def test_zip_download_includes_protected_rows(self):
         reply = self.post([{"message_id": "m1", "parts": [[1], [2]]}, {"message_id": "m2", "parts": [[1]]}])
         self.assertEqual(reply.status_code, 200)
         self.assertEqual(reply.headers["content-type"], "application/zip")
@@ -158,7 +158,7 @@ class DownloadTests(Base):
         self.assertIn(self.post([{"message_id": "m1", "parts": [[1]]}]).status_code, (401, 403))
         self.assertEqual(self.messages.get_calls, [])
 
-    def test_actual_bytes_are_capped_even_if_gmail_under_reports_size(self):
+    def test_actual_download_size_is_capped(self):
         parts = [attachment("a.bin", "application/octet-stream", 1)]
         store = {"m1": gmail_message("m1", parts)}
         with self.assertRaises(browser.DownloadError) as caught:
@@ -200,7 +200,7 @@ class ProgressAndCancelTests(Base):
         self.assertFalse(self.client.post("/api/cleanup/cancel", json={}).json()["cancelled"])
         self.assertEqual(len(self.client.get("/api/attachments").json()["attachments"]), 5)  # no stale cancel flag
 
-    def test_listing_reports_progress_and_stops_cleanly_keeping_partial_rows(self):
+    def test_cancelled_listing_keeps_partial_rows(self):
         seen = []
         page = browser.list_attachments(self.messages, NO_RULES, progress=lambda done, total: seen.append((done, total)))
         self.assertEqual([done for done, _ in seen], [1, 2, 3, 4, 5])
@@ -259,7 +259,7 @@ class ProgressAndCancelTests(Base):
 
 
 class CommandLineTests(Base):
-    def test_download_command_writes_a_new_zip_and_never_overwrites(self):
+    def test_download_command_never_overwrites(self):
         import argparse
         from pathlib import Path
 

@@ -15,7 +15,7 @@ def fake_operations(behaviour):
 
 
 class CleanupPlanTests(TestCase):
-    def test_protected_skipped_clean_mail_not_listed_html_falls_back_without_note(self):
+    def test_protected_and_clean_mail_are_not_planned(self):
         def behaviour(message_id, apply, note):
             if message_id == "protected":
                 raise ProtectedMessage("A legal or financial subject matched.")
@@ -45,7 +45,7 @@ class CleanupPlanTests(TestCase):
         self.assertIn("-in:trash", query)
         self.assertIn("-in:drafts", query)
 
-    def test_apply_uses_per_message_note_and_stops_on_first_error(self):
+    def test_apply_stops_on_first_error(self):
         calls = []
 
         def behaviour(message_id, apply, note):

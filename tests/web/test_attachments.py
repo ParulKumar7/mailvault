@@ -17,6 +17,7 @@ from mailvault.gmail import attachments as browser
 from mailvault.storage.archive import Archive
 from mailvault.web.server import create_app
 
+
 ACCOUNT = "a@example.test"
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
        b"\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x9a\xa0\xa0\x00\x00\x00\x00IEND\xaeB`\x82")
@@ -262,7 +263,7 @@ class ThumbnailTests(Base):
     def thumb(self, message_id="m1", part="1"):
         return self.client.get("/api/attachments/thumbnail", params={"message_id": message_id, "part": part})
 
-    def test_png_without_pillow_returns_original_with_sniffed_type_and_headers(self):
+    def test_png_without_pillow_returns_the_original(self):
         with patch.dict(sys.modules, {"PIL": None}):
             response = self.thumb()
         self.assertEqual(response.status_code, 200)
@@ -381,7 +382,7 @@ class RemoveTests(Base):
         self.assertFalse(any(c[2].get("apply") for c in self.calls))
         self.assertTrue(reply["failed"])
 
-    def test_stop_on_first_error_and_generic_message_for_unexpected_errors(self):
+    def test_stops_on_first_error(self):
         reply = self.post("/api/attachments/remove", [self.item("m1"), self.item("boom"), self.item("m3")]).json()
         self.assertEqual([r.get("state") for r in reply["results"]], ["complete", None, "not attempted"])
         self.assertNotIn("secret", json.dumps(reply))

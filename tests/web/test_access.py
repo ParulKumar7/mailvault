@@ -14,22 +14,21 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase, skipUnless
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
-from mailvault import cli
-from mailvault import tools
+from mailvault import cli, tools
 from mailvault.accounts import AccountError, Accounts, clean_folder
 from mailvault.gmail import attachments as browser
 from mailvault.gmail.mime import name_matches, strip_attachments
 from mailvault.storage.archive import Archive
-from mailvault.web.session import (InstanceLock, InstanceLockError, LOG_LIMIT, LockSet, SecurityLog, SessionGuard,
-                               pid_alive)
 from mailvault.storage.store import LocalStore, sanitize_name
 from mailvault.web.server import create_hub
+from mailvault.web.session import InstanceLock, InstanceLockError, LOG_LIMIT, LockSet, SecurityLog, SessionGuard, pid_alive
 
-ROOT = Path(__file__).resolve().parent.parent
+
+ROOT = Path(__file__).resolve().parents[2]
 PORT = 8765
 
 
@@ -76,7 +75,7 @@ class IsolationTests(HubCase):
              "[::1]:8765", "0x7f.1:8765", "127.1:8765", "127.0.0.1:8765, evil.test", "evil.test",
              "127.0.0.1:08765", "127.0.0.1:8765@evil.test", "evil.test@127.0.0.1:8765", "127.0.0.1:8765x", ""]
 
-    def test_odd_hosts_refused_on_every_route_before_and_after_login(self):
+    def test_odd_hosts_are_refused(self):
         for stage in ("before", "after"):
             if stage == "after":
                 self.login()
@@ -93,7 +92,7 @@ class IsolationTests(HubCase):
         self.assertEqual(asgi(self.hub, "POST", "/api/logout", headers=[good, origin, origin])[0], 403)
         self.assertEqual(asgi(self.hub, "POST", "/api/logout", headers=[good, origin, ("origin", "http://evil.test")])[0], 403)
 
-    def test_origin_and_fetch_site_checked_on_all_methods_and_static(self):
+    def test_origin_and_fetch_site_are_checked(self):
         headers = self.login()
         for origin in ("null", "http://localhost:8765", f"http://127.0.0.1:{PORT}.", f"https://127.0.0.1:{PORT}",
                        "http://evil.test", f"http://127.0.0.1:{PORT}/", ""):
@@ -128,7 +127,7 @@ class IsolationTests(HubCase):
         for flag in ("HttpOnly", "SameSite=Strict", "Path=/", "Max-Age=0"):
             self.assertIn(flag, out)
 
-    def test_every_state_changing_route_needs_cookie_token_and_same_origin(self):
+    def test_changes_need_cookie_token_and_same_origin(self):
         headers = self.login()
         routes = [("POST", "/api/accounts"), ("POST", "/api/disconnect"), ("POST", "/api/connect"),
                   ("POST", "/api/drive/connect"), ("POST", "/api/drive/disconnect"), ("POST", "/api/rules"),
@@ -318,7 +317,7 @@ class SecurityLogTests(TestCase):
 
 
 class InstanceLockTests(TestCase):
-    def test_second_copy_is_refused_and_released_lock_can_be_retaken(self):
+    def test_released_lock_can_be_retaken(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "mailvault.lock"
             first = InstanceLock(path)
@@ -368,7 +367,7 @@ class InstanceLockTests(TestCase):
             again.acquire()  # nothing was left holding it
             again.release()
 
-    def test_stale_tab_gets_401_so_it_stops_instead_of_tripping_the_lockout(self):
+    def test_stale_tab_gets_401(self):
         with TemporaryDirectory() as directory:
             accounts = Accounts(Path(directory) / "home")
             accounts.add("a@example.test")
@@ -433,11 +432,11 @@ class AccountFolderLockTests(TestCase):
                 "locks.release_all()\n")
         return subprocess.run([sys.executable, "-c", code, str(self.state)], cwd=ROOT, capture_output=True).returncode
 
-    def test_cli_with_only_state_is_refused_once_the_dashboard_opened_the_account(self):
+    def test_cli_is_refused_while_the_dashboard_is_open(self):
         self.assertEqual(self.open_account().status_code, 200)
         self.assertEqual(self.cli_with_state_only(), 7)
 
-    def test_dashboard_waits_while_a_cli_run_holds_the_account_folder(self):
+    def test_dashboard_waits_for_a_cli_run(self):
         cli = InstanceLock(self.state / "mailvault.lock")  # stands in for a CLI process changing this account
         cli.acquire()
         try:
@@ -501,7 +500,7 @@ class PathSafetyTests(TestCase):
             finally:
                 os.rmdir(link)
 
-    def test_attachment_names_cannot_escape_or_hit_special_devices(self):
+    def test_attachment_names_are_safe_paths(self):
         names = ["../../evil.txt", "..\\..\\evil.txt", "a/b/c.txt", "C:\\Windows\\x.dll", "con", "NUL.txt", "aux.tar.gz",
                  "com1", "file.txt:stream", "file.txt::$DATA", "trail.", "trail ", ". .", "...", "x" * 400 + ".pdf",
                  "\\\\server\\share\\f.txt", "a\x00b.txt", "PROGRA~1", "lpt9.", "evil\r\nBcc: x@y"]
@@ -523,7 +522,7 @@ class PathSafetyTests(TestCase):
                     archive.path(bad)
 
     @skipUnless(os.name == "nt", "Windows junctions")
-    def test_archive_entry_that_is_a_junction_elsewhere_is_refused(self):
+    def test_archive_junction_is_refused(self):
         with TemporaryDirectory() as directory, TemporaryDirectory() as outside:
             archive = Archive(Path(directory), "a@example.test")
             archive.directory.mkdir(parents=True)
@@ -546,7 +545,7 @@ class PathSafetyTests(TestCase):
         for name in bad:
             self.assertFalse(tools.safe_bundle_name(name), name)
 
-    def test_hostile_bundle_manifest_is_rejected_and_writes_nothing(self):
+    def test_hostile_bundle_is_rejected(self):
         with TemporaryDirectory() as directory:
             base = Path(directory)
             bundle, archive_root, state = base / "bundle", base / "root", base / "state"
@@ -595,7 +594,7 @@ class OutputEscapingTests(TestCase):
         out = strip_attachments(raw, links=lambda n, d: url)
         return BytesParser(policy=policy.SMTPUTF8).parsebytes(out)
 
-    def test_hostile_filename_and_url_are_escaped_in_html_and_cannot_add_headers(self):
+    def test_filenames_and_urls_are_escaped(self):
         name = '<img src=x onerror=alert(1)>"\'\r\nBcc: victim@example.test\x1b[31m.pdf'
         url = 'file:///C:/x/"><script>alert(1)</script>'
         result = self.run_strip(name, url)
@@ -638,7 +637,7 @@ class OutputEscapingTests(TestCase):
 
 
 class LimitAndInjectionTests(TestCase):
-    def test_glob_patterns_cannot_cause_catastrophic_backtracking(self):
+    def test_glob_patterns_stay_fast(self):
         started = time.perf_counter()
         for pattern in ("*a" * 40 + "b", "*" * 100, "[a-z]*" * 20 + "!", "?*" * 50, "*[" * 30, "[" * 50,
                         "*.*.*.*.*.*.*.*.*x"):
@@ -646,7 +645,7 @@ class LimitAndInjectionTests(TestCase):
             name_matches(pattern, "a.b" * 1500)
         self.assertLess(time.perf_counter() - started, 3.0)
 
-    def test_gmail_query_building_cannot_inject_operators_or_lines(self):
+    def test_gmail_query_cannot_be_injected(self):
         query = browser.gmail_query(q="x\r\nlabel:inbox", sender='a" OR from:"b', label='x"\\ -in:trash',
                                     older_than_days=3, min_bytes=9)
         self.assertNotRegex(query, r"[\r\n\x00]")
@@ -673,7 +672,7 @@ class DependencyTests(TestCase):
             for line in lines:
                 self.assertRegex(line, r"^[A-Za-z0-9_.-]+==[0-9][0-9A-Za-z.]*$", f"{name}: {line}")
 
-    def test_every_third_party_import_is_declared_and_nothing_declared_is_unused(self):
+    def test_imports_match_requirements(self):
         declared = {line.split("==")[0].lower() for line in (ROOT / "requirements.txt").read_text().split() if "==" in line}
         used = set()
         for path in (ROOT / "mailvault").rglob("*.py"):

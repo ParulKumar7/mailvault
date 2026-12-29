@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -13,6 +12,7 @@ from mailvault.gmail.operations import parse
 from mailvault.gmail.rules import ProtectedMessage, normalize_rules, protect
 from mailvault.gmail.scan import scan_mailbox
 from mailvault.storage.archive import Archive
+
 
 UTF8_RAW = (b"From: a@example.test\r\nSubject: caf\xc3\xa9 \xe2\x82\xac\r\nMIME-Version: 1.0\r\n"
             b"Content-Type: multipart/mixed; boundary=XX\r\n\r\n--XX\r\n"
@@ -62,20 +62,20 @@ class RuleNormalisationTests(TestCase):
         message["Subject"] = "hello"
         return message
 
-    def test_domain_rule_written_with_at_or_wildcard_still_protects(self):
+    def test_domain_rule_accepts_at_and_wildcard(self):
         for text in ("@example.com", "*.example.com", " Example.COM. "):
             rules = normalize_rules({"domains": [text]})
             with self.assertRaises(ProtectedMessage, msg=text):
                 protect(self.message("Bob <bob@mail.example.com>"), [], rules)
 
-    def test_sender_rule_written_as_display_address_still_protects(self):
+    def test_sender_rule_accepts_display_address(self):
         rules = normalize_rules({"senders": ["Bob <BOB@example.com>"]})
         with self.assertRaises(ProtectedMessage):
             protect(self.message("bob@example.com"), [], rules)
 
 
 class ScanMissingDriveTests(TestCase):
-    def test_scan_with_unreachable_archive_drive_does_not_raise_stopiteration(self):
+    def test_scan_with_missing_archive_drive(self):
         messages = MagicMock()
         messages.list.return_value.execute.return_value = {"messages": []}
         import string
@@ -87,7 +87,7 @@ class ScanMissingDriveTests(TestCase):
 
 class DuplicatesCorruptArchiveTests(TestCase):
     def test_one_corrupt_backup_does_not_abort_duplicate_report(self):
-        from tests.test_tools import sample
+        from tests.storage.test_archive import sample
         with TemporaryDirectory() as directory:
             archive = Archive(Path(directory), "a@example.test")
             for name in ("m0", "m1", "m2"):

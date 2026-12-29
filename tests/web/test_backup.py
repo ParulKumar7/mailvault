@@ -1,5 +1,5 @@
 """Backup to a folder (ZIPs or plain folders), archived-original export, folder picker, link folder, account removal."""
-import threading
+
 import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,8 +10,8 @@ from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 
 from mailvault.storage import backup
-from test_attachment_browser import Base, FakeMessages, attachment, fake_ops, gmail_message
-from test_edge_recovery import make_raw
+from tests.fakes import make_raw
+from tests.web.test_attachments import Base, FakeMessages, attachment, fake_ops, gmail_message
 
 
 class BackupTests(Base):
@@ -171,7 +171,7 @@ class AccountEndpointTests(TestCase):
         self.assertEqual(self.client.post("/api/accounts/remove", json={"email": "typo@example.test"},
                                           headers=self.headers("keep@example.test")).status_code, 404)
 
-    def test_unused_unconnected_accounts_are_forgotten_after_a_while(self):
+    def test_unused_accounts_are_forgotten(self):
         with patch("mailvault.web.server.time.time", return_value=__import__("time").time() + 3600):
             listed = self.client.get("/api/accounts", headers=self.headers("keep@example.test")).json()
         # the account making the request is never forgotten; the other empty, never-signed-in one is

@@ -193,13 +193,13 @@ def connect(args, archive, journal):
 
     drive_credentials = {}
 
-    def credentials_now():  # loaded once and reused until Google says it expired (threads share it safely)
+    def credentials_now():
         current = drive_credentials.get("value")
         if current is None or not current.valid:
             current = drive_credentials["value"] = load_credentials(drive_token)
         return current
 
-    def drive(folder_id=None):  # built only when links go to Drive; uses the separate Drive token
+    def drive(folder_id=None):
         return DriveStore(build_service(credentials_now()), folder_id=folder_id,
                           cache=args.state / f"drive-folder-{archive.directory.name}.json",
                           service_factory=lambda: build_service(credentials_now()))
@@ -211,13 +211,12 @@ def connect(args, archive, journal):
     try:
         credentials = authorize(args.credentials, archive.account, token)
     except RefreshError as error:
-        if "invalid_grant" in str(error):  # expired or revoked at Google: drop it so Settings offers Connect again
+        if "invalid_grant" in str(error):  # expired or revoked
             token.unlink(missing_ok=True)
         raise
     operations = GmailOperations(build("gmail", "v1", credentials=credentials), archive, journal,
                                  store_root=args.state / "attachments", drive=drive)
     encrypted = protect_token(credentials.to_json().encode("utf-8"))
-    # Reuse the verified encrypted credential without storing a plaintext intermediate.
     if not token.exists():
         write_durable(token, encrypted)
     return operations
@@ -233,7 +232,7 @@ def execute(args):
         return _execute(args)
     from mailvault.web.session import InstanceLockError, LockSet
     locks = LockSet()
-    try:  # the home's lock (as the dashboard) and the account folder's own lock (as the dashboard per account)
+    try:  # same locks as the dashboard
         for folder in ([args.home] if args.home else []) + [args.state or Path(".mailvault")]:
             locks.hold(folder)
     except InstanceLockError as error:
@@ -291,7 +290,7 @@ def _execute(args):
         from mailvault.storage.drive import connect_drive, token_path
         drive_token = token_path(args.state, archive.directory.name)
         if action == "drive-disconnect":
-            return forget(drive_token)  # revoking would also end the Gmail connection (same Google grant)
+            return forget(drive_token)  # would also revoke Gmail
         connect_drive(args.credentials, archive.account, drive_token)
         return {"account": archive.account, "drive_connected": True}
     if action == "pending":

@@ -31,7 +31,7 @@ class AccountRegistryTests(TestCase):
             self.assertTrue(Path(one["archive"]).is_dir())
             self.assertEqual([item["email"] for item in accounts.list()], ["one@example.com", "two@example.com"])
 
-    def test_rejects_duplicates_bad_email_relative_and_shared_folders(self):
+    def test_rejects_bad_accounts_and_shared_folders(self):
         with TemporaryDirectory() as directory:
             accounts = Accounts(Path(directory))
             accounts.add("one@example.com", folder=str(Path(directory) / "shared"))
@@ -106,7 +106,7 @@ class RemoveAccountTests(TestCase):
             self.assertEqual(accounts.list(), [])
             self.assertFalse(Path(entry["state"]).exists())
 
-    def test_account_with_backups_is_unregistered_but_its_data_is_kept(self):
+    def test_removing_an_account_keeps_its_backups(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path
         from mailvault.accounts import Accounts

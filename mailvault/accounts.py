@@ -19,7 +19,7 @@ DOMAIN = re.compile(r"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 
 
-MAX_FOLDER_PATH = 140  # archive files add about 105 characters (hash folder, id, staging); stays under Windows' 260
+MAX_FOLDER_PATH = 140  # leaves room for backup names within Windows' 260
 
 
 class AccountError(ValueError):
@@ -226,7 +226,7 @@ class Accounts:
             for folder in (archive, state):
                 try:
                     if folder.is_dir() and (folder.resolve() == home_accounts or home_accounts in folder.resolve().parents):
-                        shutil.rmtree(folder, ignore_errors=True)  # only folders MailVault itself created for this account
+                        shutil.rmtree(folder, ignore_errors=True)  # never delete a folder the user chose
                         removed = True
                 except OSError:
                     pass

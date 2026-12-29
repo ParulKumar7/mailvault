@@ -1,5 +1,6 @@
 """Unusual MIME messages: charset safety, min_bytes on forwards, footer position, cid scope,
 raw-binary parts, attachment-only mail, nested empty containers."""
+
 from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
@@ -23,7 +24,7 @@ def parse(raw):
 
 
 class CharsetSafety(TestCase):
-    def test_mislabelled_charset_is_refused_not_corrupted_with_a_note(self):
+    def test_wrong_charset_is_refused(self):
         raw = build(body=b"caf\xe9 au lait")  # says utf-8, is latin-1
         self.assertIn(b"caf\xe9", strip_attachments(raw))  # no note: bytes untouched
         with self.assertRaises(ValueError):
@@ -44,7 +45,7 @@ class CharsetSafety(TestCase):
 
 
 class HtmlFooterPosition(TestCase):
-    def test_dotted_capital_i_does_not_shift_the_closing_body_tag(self):
+    def test_dotted_capital_i_before_the_body_tag(self):
         html = "<html><body><p>İİİ text</p></body></html>"
         m = EmailMessage()
         m["From"], m["To"], m["Subject"] = "a@x.test", "b@x.test", "s"
@@ -82,7 +83,7 @@ class ForwardedMailAndMinBytes(TestCase):
 
 
 class CidScope(TestCase):
-    def test_cid_mentioned_only_inside_an_attachment_does_not_protect_anything(self):
+    def test_cid_inside_an_attachment_is_ignored(self):
         m = EmailMessage()
         m["From"], m["To"], m["Subject"] = "a@x.test", "b@x.test", "s"
         m.set_content("hello")
@@ -95,7 +96,7 @@ class CidScope(TestCase):
 
 
 class RawBinaryParts(TestCase):
-    def test_kept_binary_part_with_line_breaks_is_never_rewritten(self):
+    def test_kept_binary_part_is_not_rewritten(self):
         payload = b"A\nB\r\nC\rD"
         raw = (b"From: a@x.test\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=B\r\n\r\n"
                b"--B\r\nContent-Type: text/plain\r\n\r\nhi\r\n"
@@ -110,7 +111,7 @@ class RawBinaryParts(TestCase):
 
 
 class EmptyContainers(TestCase):
-    def test_attachment_only_mail_keeps_an_empty_body_and_can_take_a_note(self):
+    def test_attachment_only_mail_keeps_an_empty_body(self):
         m = EmailMessage()
         m["From"], m["To"], m["Subject"] = "a@x.test", "b@x.test", "photo"
         m.set_content("")
@@ -145,7 +146,7 @@ class NoDispositionAttachments(TestCase):
            b'--B\r\nContent-Type: application/pdf; name="legacy.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8=\r\n'
            b'--B\r\nContent-Type: image/png; name="logo.png"\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8=\r\n--B--\r\n')
 
-    def test_named_file_without_disposition_is_removed_but_named_inline_is_kept(self):
+    def test_named_file_without_disposition_is_removed(self):
         out = parse(strip_attachments(self.RAW))
         self.assertEqual([p.get_filename() for p in out.walk() if p.get_filename()], ["logo.png"])
 

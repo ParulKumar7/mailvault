@@ -40,7 +40,7 @@ def find_duplicates(archive, min_bytes=1):
             parts = [(part_path, part, attachment_bytes(part))
                      for part_path, part in attachment_parts(parse(raw))]
         except (ValueError, OSError, KeyError):
-            continue  # a damaged backup is reported by verify-all; it must not hide the others
+            continue  # reported by verify-all
         for part_path, part, data in parts:
             if len(data) >= min_bytes:
                 groups[hashlib.sha256(data).hexdigest()].append(
@@ -105,11 +105,11 @@ def batch_plan_ids(operations, ids, min_bytes=0, note=False, kinds=None, links=F
             except ValueError as error:
                 if links or not (note and "plain-text body" in str(error)):
                     raise
-                effective = False  # an HTML-only mail cannot carry the note; remove attachments without it
+                effective = False  # HTML-only mail cannot carry the note
                 preview = operations.optimize(message_id, min_bytes=min_bytes, note=False, kinds=kinds, **extra)
         except (ProtectedMessage, ValueError) as error:
             if "No eligible attachments" in str(error):
-                plan["nothing_to_remove"] += 1  # already clean or only inline/protected parts: not worth listing
+                plan["nothing_to_remove"] += 1  # nothing to remove
             else:
                 plan["skipped"].append({"id": message_id, "reason": str(error)})
             continue
@@ -218,7 +218,7 @@ def undo_all(operations, journal, account, *, apply=False):
             outcome = operations.undo(item["id"], apply=apply)
         except HttpError as error:
             if error.resp.status == 404 and item["kind"] != "reinsert" and _gone(operations, item["message_id"]):
-                # The mail this operation would bring back no longer exists in Gmail: note it, carry on.
+                # Nothing left in Gmail to bring back.
                 results.append({"operation": item["id"], "result": "source missing"})
                 continue
             results.append({"operation": item["id"], "error": plain_error(error)})
@@ -336,7 +336,7 @@ def restore_bundle(directory, archive_root, state):
             raise ValueError(f"Bundle entry escapes the destination folder: {relative}")
         data = source.read_bytes()
         if destination.exists():
-            # Never replace an existing local file; an identical one is fine, a different one is a conflict.
+            # Never replace an existing file.
             if destination.read_bytes() != data:
                 raise ValueError(f"Refusing to overwrite a different local file: {destination}")
             skipped += 1

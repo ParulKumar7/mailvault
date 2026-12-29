@@ -125,7 +125,7 @@ def disconnect(token: Path, *, urlopen=None, also_forget=()) -> dict:
     if not saved:
         return {"revoked": False, "removed": False}
     revoked = False
-    for path in saved:  # any saved sign-in of this client can revoke the grant (the Gmail one may be gone already)
+    for path in saved:  # any saved token of this client can revoke the grant
         try:
             info = json.loads(protect_token(path.read_bytes(), decrypt=True))
             secret = info.get("refresh_token") or info.get("token")

@@ -128,7 +128,7 @@ class GuardedHubTests(TestCase):
         self.assertEqual(self.client.post("/api/logout", headers=headers).status_code, 204)
         self.assertEqual(self.client.get("/api/session", headers=headers).status_code, 401)
 
-    def test_mutations_need_an_account_and_duplicates_are_rejected(self):
+    def test_changes_need_an_account(self):
         token = self.login()
         headers = {"x-mailvault-session": token}
         self.assertEqual(self.client.post("/api/rules", headers=headers, json={}).status_code, 400)
@@ -202,7 +202,7 @@ class AccountHardeningTests(TestCase):
             with self.assertRaises(AccountError):
                 accounts.add("a@example.test", folder=str(Path(directory) / "home"))
             with self.assertRaises(AccountError):
-                accounts.add("a@example.test", folder=str(Path(__file__).resolve().parent.parent))
+                accounts.add("a@example.test", folder=str(Path(__file__).resolve().parents[2]))
 
     def test_relative_home_is_resolved(self):
         self.assertTrue(Accounts(Path("some") / "relative").home.is_absolute())

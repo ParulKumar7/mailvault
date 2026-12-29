@@ -7,7 +7,7 @@ from urllib.parse import unquote
 from email.parser import BytesParser
 
 
-LINK_HEADER = "X-MailVault-Link"  # one per Drive link: sha256=<hex>; size=<bytes>; url=<link>
+LINK_HEADER = "X-MailVault-Link"  # sha256=<hex>; size=<bytes>; url=<link>
 CID_REFERENCE = re.compile(r"cid:([^\"'\s<>)]+)", re.IGNORECASE)
 
 
@@ -20,7 +20,7 @@ def referenced_cids(message) -> set[str]:
     found = set()
 
     def visit(part):
-        # Text inside an attachment (or a forwarded message) belongs to that file, not to this mail's body.
+        # Text inside an attachment is not part of this mail's body.
         if part.get_content_type() == "message/rfc822" or (part is not message and attachment_like(
                 part.get_content_disposition(), part.get_filename(), part.get_content_type())):
             return
@@ -117,7 +117,7 @@ def name_matches(pattern, filename) -> bool:
     from unicodedata import normalize
     pattern, name = (normalize("NFC", pattern).casefold(), normalize("NFC", filename or "").casefold())
     if any(char in pattern for char in "*?["):
-        # A literal hit too, so a name such as "[draft] plan.pdf" can be found by typing "[draft]".
+        # Match brackets literally too: "[draft] plan.pdf".
         return fnmatchcase(name, pattern) or pattern in name
     return pattern in name
 
@@ -178,12 +178,12 @@ def strip_attachments(raw: bytes, selected: set[tuple[int, ...]] | None = None, 
             eligible = (
                 content_type != "multipart/related"
                 and attachment_like(child.get_content_disposition(), child.get_filename(), child.get_content_type())
-                # Gmail adds a Content-ID to ordinary attachments; keep a part only if the body uses it.
+                # Gmail adds a Content-ID to ordinary attachments, so check that the body uses it.
                 and not (child.get("Content-ID") and normalize_cid(child.get("Content-ID")) in cids)
             )
             size_data = attachment_data(child) if eligible else b""
             if size_data is None:
-                eligible = False  # cannot know its exact bytes: keep it rather than archive or link garbage
+                eligible = False  # exact bytes unknown, so keep it
             if eligible and selected is None and min_bytes:
                 eligible = len(size_data) >= min_bytes
             category = categorize(child.get_content_type(), child.get_filename())
@@ -212,11 +212,11 @@ def strip_attachments(raw: bytes, selected: set[tuple[int, ...]] | None = None, 
             if content_type != "multipart/related" and not attachment_like(
                     child.get_content_disposition(), child.get_filename(), child.get_content_type()):
                 if rewrite(child, child_path) == "empty":
-                    continue  # a nested container that lost everything is dropped with its attachments
+                    continue  # now empty
             retained.append(child)
 
         if not retained:
-            if path == ():  # a mail that was only attachments (e.g. a photo sent with no text) keeps an empty body
+            if path == ():  # the mail was only attachments
                 from email.message import EmailMessage
                 placeholder = EmailMessage(policy=policy.SMTPUTF8)
                 placeholder.set_content("")
@@ -234,7 +234,7 @@ def strip_attachments(raw: bytes, selected: set[tuple[int, ...]] | None = None, 
         if plain is None and html_body is None:
             raise ValueError("A link list needs a text or HTML body in the message.")
         drive = all(url.startswith("https://") for *_, url in items)  # a web link works as the file name itself
-        if drive:  # invisible: lets "Rebuild Drive links" match re-uploaded files by content, with no PC backup
+        if drive:  # lets relink match files by content
             for label, size, digest, url in items:
                 message[LINK_HEADER] = f"sha256={digest}; size={size}; url={url}"
         if plain is not None:
@@ -247,7 +247,7 @@ def strip_attachments(raw: bytes, selected: set[tuple[int, ...]] | None = None, 
                     f'<div style="margin:4px 0"><a href="{escape(url, quote=True)}">{escape(label)}</a> '
                     f'<span style="color:#5f6368">({_size_text(size)})</span></div>'
                     for label, size, digest, url in items)
-            else:  # file:// links are hidden by Gmail on the web, so the address is shown as text
+            else:  # Gmail hides file:// links, so show the address
                 rows = "".join(
                     f'<div style="margin:4px 0"><a href="{escape(url, quote=True)}">{escape(label)}</a> '
                     f'<span style="color:#5f6368">({_size_text(size)})</span><br><small>{escape(url)}</small></div>'

@@ -10,7 +10,7 @@ from pathlib import Path
 from secrets import token_urlsafe
 
 COOKIE = "mv_session"
-LOG_LIMIT = 1_048_576  # security.log is rotated to security.log.1 at this size, so it cannot grow forever
+LOG_LIMIT = 1_048_576  # then rotated to security.log.1
 
 
 class SecurityLog:
@@ -73,7 +73,7 @@ class SessionGuard:
         if self.sid is None:
             return False
         if not compare_digest(sid.encode(), self.sid.encode()):
-            self._fail_locked("bad session cookie")  # a live session exists: a wrong cookie counts toward lockout
+            self._fail_locked("bad session cookie")  # counts toward the lockout
             return False
         now = self.clock()
         if now - self.last > self.idle:
@@ -163,7 +163,7 @@ class InstanceLock:
     file itself is left in place on release (deleting it could let two processes lock two different files).
     """
 
-    REGION = 1 << 20  # lock a byte far past the pid text, so the owner's id stays readable while locked
+    REGION = 1 << 20  # past the pid, which stays readable
 
     def __init__(self, path: Path, *, alive=pid_alive):
         self.path, self.alive, self.held = Path(path), alive, False
@@ -201,7 +201,7 @@ class InstanceLock:
                 f"Another MailVault{who} is already running for this account folder. "
                 "Close it first; two copies must not change the mailbox at the same time.")
         self._fd, self.held = fd, True
-        try:  # the pid is only for the message; if it cannot be written, give the lock back instead of leaking it
+        try:
             record = json.dumps({"pid": os.getpid(), "started": datetime.now(timezone.utc).isoformat(timespec="seconds")})
             os.ftruncate(fd, 0)
             os.lseek(fd, 0, os.SEEK_SET)

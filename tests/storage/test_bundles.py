@@ -24,7 +24,7 @@ def mail(html_only=False):
     return message.as_bytes()
 
 
-class RegressionTests(TestCase):
+class BundleAndToolTests(TestCase):
     def archive_with_bundle(self, root):
         archive = Archive(root / "src", "a@example.test")
         archive.backup(mail(), {"id": "m1"})
@@ -42,7 +42,7 @@ class RegressionTests(TestCase):
                 tools.restore_bundle(root / "bundle", root / "new", root / "state")
             self.assertEqual((target.path("m1") / "original.eml").read_bytes(), b"local")
 
-    def test_manifest_path_traversal_and_missing_file_are_failures(self):
+    def test_manifest_rejects_bad_paths_and_missing_files(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             self.archive_with_bundle(root)

@@ -258,7 +258,7 @@ def downscale(data: bytes, content_type: str):
                 return out.getvalue(), "image/jpeg"
             image.convert("RGBA").save(out, "PNG")
             return out.getvalue(), "image/png"
-    except Exception:  # corrupt, truncated or decompression-bomb images have no thumbnail
+    except Exception:  # corrupt or oversized image
         return None
 
 
@@ -312,7 +312,7 @@ def remove_attachments(operations, items, *, links=False, note=False, apply=Fals
     """
     use_note = bool(note or links)
     extra = {"links": links} if links else {}
-    if clean_name_pattern(name_pattern):  # selected parts whose file name does not match are refused
+    if clean_name_pattern(name_pattern):
         extra["name_pattern"] = clean_name_pattern(name_pattern)
     if label:
         extra["label"] = True
@@ -335,7 +335,7 @@ def remove_attachments(operations, items, *, links=False, note=False, apply=Fals
                                 "estimated_bytes_saved": preview["estimated_bytes_saved"],
                                 "by_type": preview.get("by_type", {})})
             total += preview["estimated_bytes_saved"]
-        except Exception as error:  # ProtectedMessage is a ValueError; anything else gets a generic message
+        except Exception as error:
             results.append({"message_id": item["message_id"], "error": _clean_error(error)})
             if apply:
                 results.extend({"message_id": later["message_id"], "state": "not attempted"}
@@ -432,7 +432,7 @@ def build_download_zip(gmail, messages, items, spool_dir, *, should_stop=None, p
     stop = should_stop or (lambda: False)
     limit_text = f"The selection is larger than {max_bytes // 1024 // 1024} MiB. Choose fewer attachments."
     plan, declared = [], 0
-    for item in items:  # phase 1: read every message, check the selection and the declared size
+    for item in items:  # check everything before downloading
         if stop():
             raise DownloadCancelled()
         try:
@@ -523,7 +523,7 @@ def _removed(archive, details):
                           links=(lambda name, digest: "https://example.invalid/") if link else None)
         message = parse(raw)
         return len(report), sum(size for _, size in report), str(message["Subject"] or ""), str(message["From"] or "")
-    except Exception:  # a damaged or missing archive row must not hide the others
+    except Exception:
         return "", "", "", ""
 
 

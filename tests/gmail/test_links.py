@@ -15,7 +15,7 @@ from mailvault.gmail.operations import GmailOperations, parse
 from mailvault.storage.archive import Archive
 from mailvault.storage.journal import Journal
 from mailvault.storage.store import LocalStore, sanitize_name
-from tests.test_edge_recovery import ACCOUNT, MARK, FakeGmail
+from tests.fakes import ACCOUNT, FakeGmail, MARK
 
 
 def sha(data):

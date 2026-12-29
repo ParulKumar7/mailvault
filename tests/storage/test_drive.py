@@ -17,14 +17,13 @@ from fastapi.testclient import TestClient
 import mailvault.auth
 from mailvault import tools
 from mailvault.gmail import operations as ops
+from mailvault.gmail.operations import GmailOperations
 from mailvault.storage.archive import Archive
-from mailvault.storage.drive import (DRIVE_SCOPES, FOLDER_NAME, DriveError, DriveNotConnected, DriveStore,
-                             connect_drive, drive_state, load_credentials, token_path)
-from mailvault.gmail.operations import GmailOperations, parse
+from mailvault.storage.drive import DRIVE_SCOPES, DriveError, DriveNotConnected, DriveStore, FOLDER_NAME, connect_drive, drive_state, load_credentials, token_path
 from mailvault.storage.journal import Journal
 from mailvault.web.server import create_app
-from tests.test_edge_recovery import ACCOUNT, MARK, FakeGmail, http
-from tests.test_links import body_text, build
+from tests.fakes import ACCOUNT, FakeGmail, MARK, http
+from tests.gmail.test_links import body_text, build
 
 
 def sha(data):
@@ -215,7 +214,7 @@ class DriveStoreTests(TestCase):
         for body in self.fake.bodies:
             self.assertNotIn("permissions", body)
             self.assertNotIn("anyone", json.dumps(body))
-        source = Path(__file__).resolve().parent.parent.joinpath("mailvault/storage/drive.py").read_text(encoding="utf-8")
+        source = Path(__file__).resolve().parents[2].joinpath("mailvault/storage/drive.py").read_text(encoding="utf-8")
         self.assertNotIn(".permissions(", source)
 
     def test_invalid_folder_id_rejected(self):
@@ -546,7 +545,7 @@ class ParallelUploadTests(TestCase):
         one_by_one.put_many(self.items)
         self.assertLess(parallel, (time.perf_counter() - start) * 0.75)
 
-    def test_one_failed_upload_is_raised_and_nothing_is_reported_as_stored(self):
+    def test_failed_upload_is_raised(self):
         self.fake.faults["create"] = [DriveError("boom")] * 40
         self.fake.keep_faults = True
         with self.assertRaises(DriveError):
@@ -608,7 +607,7 @@ class SharedGrantTests(TestCase):
         self.assertEqual(drive_state(self.drive_token), "connected")
 
 
-    def test_gmail_disconnect_revokes_with_the_drive_sign_in_when_gmail_is_gone(self):
+    def test_disconnect_revokes_with_the_drive_token(self):
         self.gmail_token().unlink()  # e.g. removed earlier after Google refused it
         self.drive_token.write_bytes(b"drive")
         with patch("mailvault.auth.protect_token", return_value=b'{"refresh_token": "r"}'), \

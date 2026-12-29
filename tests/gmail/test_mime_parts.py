@@ -9,7 +9,7 @@ def names(raw):
     return [part.get_filename() for part in parse(raw).walk() if part.get_filename()]
 
 
-class MimeEdgeTests(TestCase):
+class MimeTests(TestCase):
     def test_inline_cid_image_is_kept(self):
         message = EmailMessage()
         message.set_content("plain")
@@ -41,7 +41,7 @@ class MimeEdgeTests(TestCase):
         with self.assertRaisesRegex(ValueError, "signed"):
             strip_attachments(message.as_bytes())
 
-    def test_nested_forwarded_message_attachment_is_a_single_part(self):
+    def test_forwarded_message_is_a_single_part(self):
         inner = EmailMessage()
         inner.set_content("inner")
         inner.add_attachment(b"q" * 40, maintype="application", subtype="octet-stream", filename="inner.bin")
@@ -53,7 +53,7 @@ class MimeEdgeTests(TestCase):
         self.assertNotIn("outer.bin", names(strip_attachments(outer.as_bytes())))
 
 
-class GmailContentIdTests(TestCase):
+class ContentIdTests(TestCase):
     """Gmail adds a Content-ID to ordinary attachments; only cid-referenced parts are inline."""
 
     def build(self, html):

@@ -5,7 +5,8 @@ import { chromium } from 'playwright-core';
 
 const origin = 'http://127.0.0.1:8765';
 const dist = new URL('../dist/', import.meta.url);
-const screenshots = new URL('../../docs/screenshots/', import.meta.url);
+const screenshots = new URL('../../docs/screenshots/', import.meta.url); // used in the README
+const results = new URL('../test-results/', import.meta.url);
 
 const date = '2026-10-12';
 const rowsPage1 = [
@@ -427,11 +428,12 @@ try {
   await page.getByText('Space is freed only after you empty Trash in Gmail.').waitFor();
   await page.getByText('Keeps the sender, date and conversation. Free, runs on this PC, no account.').waitFor();
   await mkdir(screenshots, { recursive: true });
-  await page.screenshot({ path: fileURLToPath(new URL('overview.png', screenshots)), fullPage: true });
+  await mkdir(results, { recursive: true });
+  await page.screenshot({ path: fileURLToPath(new URL('overview.png', results)), fullPage: true });
   await page.getByRole('button', { name: 'Light', exact: true }).click();
   assert.equal(await theme(), 'light');
   assert.equal(await page.evaluate(() => localStorage.getItem('mailvault.theme')), 'light');
-  await page.screenshot({ path: fileURLToPath(new URL('overview-light.png', screenshots)) });
+  await page.screenshot({ path: fileURLToPath(new URL('overview-light.png', results)) });
 
   // Attachments: filter, select, preview, remove.
   await nav('Attachments');
@@ -472,7 +474,7 @@ try {
   await page.getByLabel('Select signed-contract.png').check();
   await page.getByRole('button', { name: 'Remove 0 attachments (0 B)' }).waitFor();
   assert.equal(await page.getByRole('button', { name: /^Remove 0 attachments/ }).isDisabled(), true);
-  await page.getByText('1 protected file(s) can be downloaded but not removed.').waitFor();
+  await page.getByText('1 protected file can be downloaded but not removed.').waitFor();
   await page.getByLabel('Select signed-contract.png').uncheck();
   await page.getByLabel('Select all removable (2)').check();
   await page.getByRole('button', { name: 'Remove 2 attachments (41 MB)' }).waitFor();
@@ -487,7 +489,7 @@ try {
     ],
   });
   await page.getByText('Nothing was changed in Gmail.').waitFor();
-  await page.screenshot({ path: fileURLToPath(new URL('attachments.png', screenshots)) });
+  await page.screenshot({ path: fileURLToPath(new URL('attachments.png', results)) });
   await page.screenshot({
     path: fileURLToPath(new URL('readme-pick.png', screenshots)),
     clip: { x: 130, y: 469, width: 1180, height: 520 }, // README pair: keep both the same size
@@ -531,7 +533,7 @@ try {
   await page.getByRole('button', { name: 'Find what can be removed' }).click();
   await page.getByText(/Checked 12 of ~40 emails/).waitFor();
   await page.getByText(/Still working/).waitFor();
-  await page.screenshot({ path: fileURLToPath(new URL('progress.png', screenshots)) });
+  await page.screenshot({ path: fileURLToPath(new URL('progress.png', results)) });
   await page.locator('.scan-status').getByRole('button', { name: 'Cancel' }).click();
   await page.getByText('Stopped after checking 12 of 40 emails.').waitFor();
   assert.equal(cancelCalls, 1);
@@ -545,18 +547,18 @@ try {
   await page.getByText('freeing about').waitFor();
   assert.deepEqual(planBodies[0].kinds, ['images', 'documents', 'spreadsheets', 'archives', 'audio', 'other']);
   assert.equal(planBodies[0].min_bytes, 1_000_000);
-  await page.screenshot({ path: fileURLToPath(new URL('cleanup-plan.png', screenshots)) });
+  await page.screenshot({ path: fileURLToPath(new URL('cleanup-plan.png', results)) });
   await page.screenshot({
     path: fileURLToPath(new URL('readme-preview.png', screenshots)),
     clip: { x: 130, y: 214, width: 1180, height: 520 }, // README pair: keep both the same size
   });
-  await page.getByRole('button', { name: 'Remove attachments from 2 email(s)' }).click();
+  await page.getByRole('button', { name: 'Remove attachments from 2 emails' }).click();
   await page.getByRole('dialog').waitFor();
-  await page.screenshot({ path: fileURLToPath(new URL('confirm.png', screenshots)) });
+  await page.screenshot({ path: fileURLToPath(new URL('confirm.png', results)) });
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('button', { name: 'Remove attachments from 2 email(s)' }).click();
+  await page.getByRole('button', { name: 'Remove attachments from 2 emails' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove attachments' }).click();
-  await page.getByText('Done. Attachments removed from 2 email(s).').first().waitFor();
+  await page.getByText('Done. Attachments removed from 2 emails.').first().waitFor();
 
   // Restore
   await nav('Restore');
@@ -571,7 +573,7 @@ try {
   await page.getByText('Original re-inserted from the archive.').waitFor();
   assert.equal(reinserted, true);
   await page.waitForTimeout(700); // let the toast finish fading in
-  await page.screenshot({ path: fileURLToPath(new URL('restore.png', screenshots)), fullPage: true });
+  await page.screenshot({ path: fileURLToPath(new URL('restore.png', results)), fullPage: true });
   await page.getByRole('button', { name: 'Open backup' }).first().click();
   await page.getByText('Sample message body.').waitFor();
   const download = page.waitForEvent('download');
@@ -612,7 +614,7 @@ try {
   // Tools: rebuild Drive links from picked files
   await nav('Tools');
   await page.getByRole('button', { name: 'Check Drive links' }).click();
-  await page.getByText("2 email(s) with Drive links: 1 link(s) work, 0 in Drive's Trash, 1 deleted.").waitFor();
+  await page.getByText("2 emails with Drive links: 1 working, 0 in Drive's Trash, 1 deleted.").waitFor();
   await page.getByText('report.pdf (4.0 KB): Deleted from Drive').waitFor();
   await page.getByRole('button', { name: 'Choose files…' }).click();
   await page.getByText('will use 3f9a1c0b7e2d-report.pdf').waitFor();
@@ -624,10 +626,10 @@ try {
   await page.getByRole('button', { name: 'Rebuild 1 link' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Rebuild links' }).click();
   await page.getByText('Rebuilt 1 link.').waitFor();
-  await page.getByText("2 email(s) with Drive links: 2 link(s) work, 0 in Drive's Trash, 0 deleted.").waitFor();
+  await page.getByText("2 emails with Drive links: 2 working, 0 in Drive's Trash, 0 deleted.").waitFor();
   assert.equal(relinkBodies.at(-1).apply, true);
   await page.waitForTimeout(700);
-  await page.screenshot({ path: fileURLToPath(new URL('relink.png', screenshots)), fullPage: false });
+  await page.screenshot({ path: fileURLToPath(new URL('relink.png', results)), fullPage: false });
 
   // With Drive connected, linked attachments go to Drive by default
   driveOn = true;
@@ -637,7 +639,7 @@ try {
   await drive.getByRole('navigation').getByRole('button', { name: 'Free up space' }).click();
   await drive.getByLabel('Save attachments to a linked folder and link them in the email').check();
   assert.equal(await drive.getByRole('radio', { name: 'Google Drive' }).isChecked(), true);
-  await drive.screenshot({ path: fileURLToPath(new URL('drive.png', screenshots)) });
+  await drive.screenshot({ path: fileURLToPath(new URL('drive.png', results)) });
   await drive.close();
   driveOn = false;
 
@@ -674,7 +676,7 @@ try {
   await page.getByLabel('Select handover.pdf').check();
   await page.getByRole('button', { name: /^Remove 1 attachment/ }).waitFor();
   assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 375);
-  await page.screenshot({ path: fileURLToPath(new URL('mobile.png', screenshots)) });
+  await page.screenshot({ path: fileURLToPath(new URL('mobile.png', results)) });
   await nav('Overview');
   await page.getByText('47.3 MB', { exact: true }).first().waitFor();
   assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 375);

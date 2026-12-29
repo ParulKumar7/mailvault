@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { download, downloadZip, request } from './api';
 import type { AttachmentRow, AttachmentsPage, Preset } from './api';
-import { CATEGORIES, FolderField, Icon, Modal, ScanStatus, bytes, categoryLabel, useConfirm } from './ui';
+import { CATEGORIES, FolderField, Icon, Modal, ScanStatus, bytes, categoryLabel, plural, useConfirm } from './ui';
 
 const SIZES: [string, number][] = [
   ['Any size', 0],
@@ -264,7 +264,7 @@ export function Attachments({ token, account, driveConnected, enabled }: Props) 
         skipped?: { id: string; reason: string }[];
       }>('/api/attachments/remove/preview', token, { items: list, ...options() });
       if (result.failed) {
-        // a failed preview must never open the confirmation as if it would work
+        // don't confirm a failed preview
         const reason = result.results?.find(item => item.error)?.error ?? 'The preview failed.';
         setMessage(
           `Nothing was changed. ${reason}${/folder/i.test(reason) ? ' Choose "No link" under Options, or set up a link folder.' : ''}`,
@@ -289,8 +289,7 @@ export function Attachments({ token, account, driveConnected, enabled }: Props) 
   }
 
   async function remove() {
-    // The guard compares each email's size change with what the preview showed, so send that number
-    // (the picked attachments' raw size is smaller than the email's size change and would always be refused).
+    // The server compares this with the email's size change, not the raw attachment size.
     const shown = preview?.plan ?? {};
     setPreview(null);
     const list = items().map(entry => ({ ...entry, planned_bytes: shown[entry.message_id] ?? entry.planned_bytes }));
@@ -630,7 +629,7 @@ export function Attachments({ token, account, driveConnected, enabled }: Props) 
         <section className="card" role="status">
           <h2>{summary.cancelled ? 'Cancelled' : summary.failed.length ? 'Stopped early' : 'Done'}</h2>
           <p>
-            Attachments were removed from <strong>{summary.emails}</strong> email(s).
+            Attachments were removed from <strong>{plural(summary.emails, 'email')}</strong>.
             {summary.cancelled && ' The rest were left untouched.'} Use Restore to bring originals back.
           </p>
           {summary.failed.map(item => (
@@ -700,7 +699,7 @@ export function Attachments({ token, account, driveConnected, enabled }: Props) 
           <p className="muted small action-note">
             Download only: nothing is changed in Gmail.{zipProblem && ` ${zipProblem}`}
             {picked.length > removable.length &&
-              ` ${picked.length - removable.length} protected file(s) can be downloaded but not removed.`}
+              ` ${plural(picked.length - removable.length, 'protected file')} can be downloaded but not removed.`}
           </p>
         </div>
       )}

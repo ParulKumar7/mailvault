@@ -67,7 +67,7 @@ SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-
 def request_limit_problem(content_length, transfer_encoding, query_length):
     """HTTP status for a request that is too big or has an unbounded body (chunked), else None."""
     if transfer_encoding:
-        return 411  # bodies must declare a length so the size cap cannot be bypassed
+        return 411  # the size limit needs a declared length
     if not (content_length or "0").isdigit() or int(content_length or "0") > MAX_BODY:
         return 413
     if query_length > MAX_QUERY:
@@ -79,7 +79,7 @@ class Mutation(BaseModel):
     apply: bool = False
 
 
-# Case-insensitive glob (*.mov) or substring, at most 100 characters; blank means no filter.
+# Glob (*.mov) or substring, ignoring case.
 NamePattern = Annotated[str | None, AfterValidator(clean_name_pattern)]
 
 
@@ -132,7 +132,7 @@ Kind = Literal["images", "documents", "spreadsheets", "archives", "video", "audi
 
 
 class CleanupPlan(BaseModel):
-    folder: LinkFolder = None  # a folder chosen for local links (default: inside the account's own folder)
+    folder: LinkFolder = None  # default: the account's own folder
     limit: Annotated[int, Field(ge=1, le=500)] = 200
     min_bytes: Annotated[int, Field(ge=0)] = 0
     note: bool = True
@@ -295,9 +295,9 @@ def create_app(args, *, connector=connect, session_token=None, accounts=None, dr
     max_days = getattr(args, "max_connection_days", 30)
     drive_token = token_path(args.state, archive.directory.name)
     cancel_cleanup = threading.Event()  # set by /api/cleanup/cancel, checked between messages
-    run_lock = threading.Lock()  # one mailbox-changing run at a time (second tab, double click)
+    run_lock = threading.Lock()  # one mailbox-changing run at a time
     ops_cache, ops_lock = {"ops": None, "at": 0.0}, threading.Lock()
-    jobs = set()  # one cancel Event per running read-only job, so a cancel never leaks into a later job
+    jobs = set()  # cancel events of running read-only jobs
     scan_state = {"active": 0, "kind": "", "done": 0, "total": 0, "started": 0.0, "label": ""}
     scan_guard = threading.Lock()
     for stale in args.state.glob("download-*.zip"):  # spool files left by a crash
@@ -430,7 +430,7 @@ def create_app(args, *, connector=connect, session_token=None, accounts=None, dr
         if connection() != "connected":
             raise HTTPException(409, f"{archive.account} is not connected to Gmail. Connect it in Settings first "
                                 f"(a saved connection expires after {max_days:g} days). Nothing was changed.")
-        with ops_lock:  # one Gmail client for a few minutes: no repeat sign-in check, profile call or token refresh per request
+        with ops_lock:  # reuse the Gmail client for a few minutes
             if ops_cache["ops"] is None or time.monotonic() - ops_cache["at"] > 600:
                 ops_cache.update(ops=connector(args, archive, journal), at=time.monotonic())
             return ops_cache["ops"]
@@ -506,7 +506,7 @@ def create_app(args, *, connector=connect, session_token=None, accounts=None, dr
             for token in (token_for(row), token_path(Path(entry.state), Archive(Path(entry.archive), request.email).directory.name)):
                 try:
                     disconnect(token)
-                except Exception:  # signing out is best effort; the local token file is always removed
+                except Exception:  # best effort
                     pass
             try:
                 result = accounts.remove(request.email)
@@ -532,14 +532,13 @@ def create_app(args, *, connector=connect, session_token=None, accounts=None, dr
 
     @app.post("/api/drive/connect")
     def drive_connect_account():
-        # Separate consent for the drive.file scope only; the Gmail connection is not touched.
         drive_connector(args.credentials, archive.account, drive_token)
         return {"drive_connected": True}
 
     @app.post("/api/drive/disconnect")
     def drive_disconnect_account():
         from mailvault.auth import forget
-        return forget(drive_token)  # revoking would also end the Gmail connection (same Google grant)
+        return forget(drive_token)  # would also revoke Gmail
 
     @app.get("/api/rules")
     def exclusions():
@@ -591,10 +590,10 @@ def create_app(args, *, connector=connect, session_token=None, accounts=None, dr
     def archive_search(sender: str = "", subject: str = "", date: str = "", attachment: str = "",
                        status: bool = False, limit: Annotated[int, Query(ge=1, le=500)] = 100,
                        offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0):
-        index.sync()  # picks up originals archived by removals since the last look
+        index.sync()
         rows = index.search(sender=sender, subject=subject, date=date, attachment=attachment)
-        rows = rows[offset:offset + limit]  # status below asks Gmail about each row, so only the shown page is checked
-        if status:  # restorable (stripped copy in Gmail) vs needs_reinsert (nothing left in Gmail)
+        rows = rows[offset:offset + limit]  # the status needs one Gmail call per row
+        if status:
             found = tools.restore_status(operations(), journal, archive.account, [row["message_id"] for row in rows])
             rows = [row | {"restore_status": found[row["message_id"]]["status"],
                            "replacement_id": found[row["message_id"]]["replacement_id"]} for row in rows]
@@ -708,11 +707,11 @@ def create_app(args, *, connector=connect, session_token=None, accounts=None, dr
     @app.post("/api/cleanup/cancel")
     def cleanup_cancel():
         running = run_lock.locked()
-        if running:  # with nothing running there is nothing to cancel, and a stale flag would stop the next run
+        if running:  # a stale flag would stop the next run
             cancel_cleanup.set()
         with scan_guard:
             scanning_now = scan_state["active"] > 0
-            if scanning_now:  # a listing, plan or download stops cleanly and keeps what it has
+            if scanning_now:
                 for job in jobs:
                     job.set()
         return {"cancelled": running or scanning_now}
@@ -810,7 +809,7 @@ def create_app(args, *, connector=connect, session_token=None, accounts=None, dr
                 lambda: path.unlink(missing_ok=True)), headers={
                 "Content-Length": str(path.stat().st_size), "X-Content-Type-Options": "nosniff",
                 "Content-Disposition": "attachment; filename=\"mailvault-attachments.zip\""})
-        except BaseException:  # the spool file must not outlive a response that could not be built
+        except BaseException:  # remove the temporary zip
             path.unlink(missing_ok=True)
             raise
 
@@ -856,7 +855,7 @@ def create_app(args, *, connector=connect, session_token=None, accounts=None, dr
 
     class RelinkScan(Mutation):
         copy_ids: list[Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")]] | None = Field(default=None, max_length=5000)
-        full: bool = False  # search every message again instead of using Gmail's "MailVault/Drive links" label
+        full: bool = False  # ignore the label and search everything
 
     @app.post("/api/relink/scan")
     def relink_scan(request: RelinkScan | None = None):
@@ -929,7 +928,7 @@ def create_app(args, *, connector=connect, session_token=None, accounts=None, dr
 
     @app.post("/api/cleanup/run")
     def cleanup_run(request: CleanupRun):
-        # Every message is re-checked (account, protection rules, eligibility) inside optimize().
+        # optimize() checks every message again.
         ops = drive_operations(request)
         with exclusive_run():
             cancel_cleanup.clear()
@@ -992,7 +991,7 @@ def create_app(args, *, connector=connect, session_token=None, accounts=None, dr
         if request.apply:
             count = sum(1 for item in journal.history(archive.account) if item["state"] == "complete")
             if request.confirm_count != count:
-                raise HTTPException(409, f"Undo all would reverse {count} operation(s) in {archive.account}. "
+                raise HTTPException(409, f"Undo all would reverse {count} operation{'' if count == 1 else 's'} in {archive.account}. "
                                          "Run 'Check undo all' first and confirm that exact number. Nothing was changed.")
             with exclusive_run():
                 return tools.undo_all(ops, journal, archive.account, apply=True)
@@ -1027,7 +1026,7 @@ def create_app(args, *, connector=connect, session_token=None, accounts=None, dr
         return FileResponse(home)
 
     @app.get("/theme-init.js")
-    def theme_init():  # a separate file because the page's CSP forbids inline scripts
+    def theme_init():  # the CSP forbids inline scripts
         script = dist / "theme-init.js"
         if not script.is_file():
             raise HTTPException(404, "Not found.")
@@ -1075,7 +1074,7 @@ def save_sign_in(accounts, email, credentials):
             file.write(encrypted)
             file.flush()
             os.fsync(file.fileno())
-        os.replace(temporary, token)  # a fresh sign-in replaces an expired or older saved connection
+        os.replace(temporary, token)
     except Exception:
         if added:
             try:
@@ -1172,7 +1171,7 @@ def create_hub(args, accounts, *, connector=connect, guard=None, drive_connector
         with apps_lock:
             if email not in apps:
                 entry = accounts.get(email)
-                if locks is not None:  # this account's own folder lock, which a CLI run with --state also takes
+                if locks is not None:  # also taken by CLI runs with --state
                     try:
                         locks.hold(Path(entry.state))
                     except InstanceLockError:
@@ -1218,7 +1217,7 @@ def create_hub(args, accounts, *, connector=connect, guard=None, drive_connector
         except _Reject as reject:
             await reject.response(scope, receive, send)
         except Exception:
-            if not started:  # a second response after the first would only crash the server's own error path
+            if not started:  # the response has already started
                 await _json(500, "The local service could not handle this request.")(scope, receive, send)
 
     class _Reject(Exception):
@@ -1267,8 +1266,8 @@ def create_hub(args, accounts, *, connector=connect, guard=None, drive_connector
                     "Close this tab, close MailVault, and open MailVault again (Desktop shortcut or MailVault.bat) "
                     "to get a fresh link.</p></body>", status_code=403, media_type="text/html",
                     headers={"Cache-Control": "no-store"})
-            # The header token travels in the fragment, which browsers never send to a server. Cookies on
-            # 127.0.0.1 are shared with every port, so the cookie alone must never be enough (see /api/session).
+            # The token goes in the fragment, which is never sent to a server. A cookie alone is not enough:
+            # 127.0.0.1 cookies are shared by every port.
             return Response(status_code=303, headers={
                 "Location": f"/#session={guard.current_token()}", "Set-Cookie": f"{COOKIE}={sid}; HttpOnly; SameSite=Strict; Path=/; "
                                               f"Max-Age={int(guard.absolute)}", "Cache-Control": "no-store"})
@@ -1279,8 +1278,7 @@ def create_hub(args, accounts, *, connector=connect, guard=None, drive_connector
         if not guard.check(_cookie(headers)):
             return _json(401, "MailVault was restarted or the session ended. Close this tab and reopen MailVault (Desktop shortcut or MailVault.bat) to get a new link.")
         if not guard.token_ok(headers.get("x-mailvault-session", [""])[0]):
-            # 401 (not 403): the dashboard stops at once on 401, so a tab left open from an earlier session sends
-            # one request and locks itself instead of polling until it trips the lockout for the new session.
+            # 401 makes an old tab lock itself instead of polling into the lockout.
             return _json(401, "This tab is not signed in. Close it and reopen MailVault (Desktop shortcut or MailVault.bat) to get a new link.")
         if path == "/api/logout" and method == "POST":
             guard.end("logout button")

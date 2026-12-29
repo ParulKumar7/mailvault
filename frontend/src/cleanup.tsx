@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { request } from './api';
-import { FolderField, ScanStatus, bytes, useConfirm } from './ui';
+import { FolderField, ScanStatus, bytes, plural, useConfirm } from './ui';
 
 interface Candidate {
   message_id: string;
@@ -107,7 +107,7 @@ export function Cleanup({ token, busy, enabled, account, driveConnected = false,
       body: (
         <>
           <p>
-            Remove the attachments from <strong>{items.length} email(s)</strong> in {account} and keep the emails?
+            Remove the attachments from <strong>{plural(items.length, 'email')}</strong> in {account} and keep the emails?
           </p>
           <p>Each original is saved to your local archive first and then kept in Gmail Trash, so you can restore it.</p>
           {links && !useDrive && (
@@ -150,19 +150,18 @@ export function Cleanup({ token, busy, enabled, account, driveConnected = false,
           if (problems.length) break; // stop at the first problem; nothing else is touched
         }
       } catch (reason) {
-        // Show the reason right here, next to the "0 cleaned" line, not only in the page banner.
         failed.push({ id: 'The run', error: reason instanceof Error ? reason.message : String(reason) } as Result);
         throw reason;
       } finally {
-        // Also on a network error: drop the stale plan so finished emails are not re-submitted.
+        // The plan is stale now, even after a network error.
         setProgress(null);
         setPlan(null);
         setSummary({ completed, failed });
       }
       setNotice(
         failed.length
-          ? `Stopped early after ${completed} email(s). See details below.`
-          : `Done. Attachments removed from ${completed} email(s).`,
+          ? `Stopped early after ${plural(completed, 'email')}. See details below.`
+          : `Done. Attachments removed from ${plural(completed, 'email')}.`,
       );
     });
   }
@@ -339,16 +338,17 @@ export function Cleanup({ token, busy, enabled, account, driveConnected = false,
             )}
             {plan.candidates.length ? (
               <p>
-                <strong>{plan.candidates.length} email(s)</strong> have attachments that can be removed, freeing about{' '}
+                <strong>{plural(plan.candidates.length, 'email')}</strong>{' '}
+                {plan.candidates.length === 1 ? 'has' : 'have'} attachments that can be removed, freeing about{' '}
                 <strong>{bytes(plan.estimated_bytes_saved)}</strong>.
                 {plan.skipped.length > 0 &&
-                  ` ${plan.skipped.length} protected or unsupported email(s) will be skipped.`}
+                  ` ${plural(plan.skipped.length, 'protected or unsupported email')} will be skipped.`}
                 {plan.more_available && ' More emails remain; run it again afterwards.'}
               </p>
             ) : (
               <p>
                 Nothing to remove right now.{' '}
-                {plan.skipped.length > 0 && `${plan.skipped.length} email(s) were skipped as protected or unsupported.`}
+                {plan.skipped.length > 0 && `Skipped ${plural(plan.skipped.length, 'protected or unsupported email')}.`}
               </p>
             )}
             {plan.by_type && Object.keys(plan.by_type).length > 0 && (
@@ -368,7 +368,7 @@ export function Cleanup({ token, busy, enabled, account, driveConnected = false,
                   Cancel
                 </button>
                 <button className="destructive" disabled={busy} onClick={() => void run()}>
-                  Remove attachments from {plan.candidates.length} email(s)
+                  Remove attachments from {plural(plan.candidates.length, 'email')}
                 </button>
               </div>
             )}
@@ -404,7 +404,7 @@ export function Cleanup({ token, busy, enabled, account, driveConnected = false,
         {summary && (
           <div className="cleanup-plan">
             <p>
-              <strong>{summary.completed}</strong> email(s) cleaned. Use Restore to undo.
+              <strong>{plural(summary.completed, 'email')}</strong> cleaned. Use Restore to undo.
             </p>
             {summary.failed.map(item => (
               <p className="feedback error" key={item.id}>

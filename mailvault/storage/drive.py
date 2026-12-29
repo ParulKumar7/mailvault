@@ -23,7 +23,7 @@ from mailvault.storage.store import sanitize_name
 DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive.file"]
 FOLDER_NAME = "MailVault attachments"
 FOLDER_MIME = "application/vnd.google-apps.folder"
-DRIVE_MAX_DAYS = 7  # Google expires refresh tokens of apps in Testing mode after 7 days
+DRIVE_MAX_DAYS = 7  # Google's limit for apps in Testing
 RETRYABLE = {429, 500, 502, 503, 504}
 FIELDS = "id,name,size,md5Checksum,webViewLink,appProperties"
 ID = re.compile(r"^[A-Za-z0-9_-]{1,200}$")
@@ -65,7 +65,7 @@ def load_credentials(token: Path):
         try:
             credentials.refresh(Request())
         except GoogleAuthError as error:
-            if "invalid_grant" in str(error):  # expired or revoked at Google: drop it so Settings offers Connect again
+            if "invalid_grant" in str(error):  # expired or revoked
                 Path(token).unlink(missing_ok=True)
             raise DriveNotConnected("Google rejected the saved Drive connection (it may have expired). "
                                     "Reconnect Google Drive in Settings.") from error
@@ -78,7 +78,7 @@ def connect_drive(credentials_file, account, token: Path, *, authorizer=None):
 
     token = Path(token)
     if drive_state(token) == "expired":
-        forget(token)  # never revoke here: that would also end the Gmail connection (same Google grant)
+        forget(token)  # revoking would also end the Gmail sign-in
     credentials = (authorizer or authorize)(credentials_file, account, token, DRIVE_SCOPES)
     if set(credentials.scopes or DRIVE_SCOPES) != set(DRIVE_SCOPES):
         raise DriveError("Google granted a different permission than requested; the Drive connection was not saved.")
@@ -101,7 +101,7 @@ class DriveStore:
 
     kind = "drive"
 
-    RESUMABLE_BYTES = 8 * 1024 * 1024   # bigger files go up in resumable chunks (a dropped connection continues)
+    RESUMABLE_BYTES = 8 * 1024 * 1024  # larger files upload in chunks
     CHUNK_BYTES = 8 * 1024 * 1024       # must be a multiple of 256 KiB
     UPLOAD_WORKERS = 4                  # files of one email uploaded at the same time
 
@@ -209,9 +209,7 @@ class DriveStore:
 
     @staticmethod
     def drive_name(name: str, sha256: str) -> str:
-        # The file keeps its own name in Drive, so a download is named like the attachment. Content is tracked by the
-        # sha256 in the file's properties, and every email records its links' hashes. (Files from before this change
-        # carry a "<sha12>-" prefix, which matching still understands.)
+        # Files are tracked by the sha256 property. Older ones also have a "<sha12>-" name prefix.
         return sanitize_name(name)
 
     def _find(self, sha256):
@@ -269,7 +267,7 @@ class DriveStore:
             for item in todo:
                 self.put(*item)
             return
-        self.folder_id  # found or made once, here, so the threads never create two folders
+        self.folder_id  # create it once, before the threads start
         local = threading.local()
 
         def work(item):

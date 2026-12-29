@@ -1,5 +1,5 @@
 """rfc822 sizes, undo-all with missing sources, name filter, reinsert, label, backoff, CLI parity, new endpoints."""
-import sys
+
 from email.message import EmailMessage
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,65 +11,12 @@ from fastapi.testclient import TestClient
 from googleapiclient.errors import HttpError
 from httplib2 import Response
 
-from mailvault import cli
 from mailvault import tools
 from mailvault.gmail import operations as ops
 from mailvault.gmail.mime import clean_name_pattern, name_matches, strip_attachments
 from mailvault.storage.archive import Archive
 from mailvault.web.server import create_app
-from test_edge_recovery import ACCOUNT, MARK, FakeGmail, Req, RecoveryBase, http, make_raw
-
-
-def multi_raw(subject="Multi", names=("clip.MOV", "doc.pdf", "notes.txt")):
-    m = EmailMessage()
-    m["From"] = "a@x.test"
-    m["To"] = ACCOUNT
-    m["Subject"] = subject
-    m["Message-ID"] = f"<{subject}@x.test>"
-    m.set_content("body")
-    for name in names:
-        m.add_attachment(b"D" * 3000, maintype="application", subtype="octet-stream", filename=name)
-    return m.as_bytes()
-
-
-class RichGmail(FakeGmail):
-    """FakeGmail plus labels, message-level minimal get and rfc822msgid listing."""
-
-    def __init__(self):
-        super().__init__()
-        self.labels_list = []
-        self.create_conflict = False
-
-    def get(self, userId, id, format="raw", **kw):
-        if format == "minimal" and id in self.msgs:
-            return Req(self, "get", lambda: {"id": id, "labelIds": sorted(self.msgs[id]["labelIds"])})
-        if format == "minimal" and id.startswith("m"):
-            def gone():
-                raise http(404)
-            return Req(self, "get", gone)
-        return super().get(userId, id, format, **kw)
-
-    def list(self, userId, q=None, **_):
-        if q is None:  # labels().list
-            return Req(self, "label-list", lambda: {"labels": list(self.labels_list)})
-        needle = q.removeprefix("rfc822msgid:").encode()
-        return Req(self, "list", lambda: {"messages": [{"id": k} for k, v in self.msgs.items() if needle in v["raw"]]})
-
-    def insert(self, userId, body, internalDateSource=None):
-        body = {"threadId": "tNEW", **body}
-        return super().insert(userId, body, internalDateSource)
-
-    def labels(self):
-        return self
-
-    def create(self, userId, body):
-        def go():
-            if self.create_conflict:  # another process created it first
-                self.labels_list.append({"id": "Label_9", "name": body["name"]})
-                raise http(409)
-            self.labels_list.append({"id": "Label_1", "name": body["name"]})
-            return {"id": "Label_1"}
-        return Req(self, "label-create", go)
+from tests.fakes import ACCOUNT, MARK, RecoveryBase, RichGmail, http, make_raw, multi_raw
 
 
 class Base(RecoveryBase):
@@ -144,7 +91,7 @@ class BackoffTests(TestCase):
 
 
 class UndoAllTests(Base):
-    def test_missing_source_is_recorded_and_older_operations_continue(self):
+    def test_undo_all_continues_after_a_missing_source(self):
         second = self.gmail.add(make_raw("Second"), thread="t2")
         self.ops.optimize(self.mid, apply=True)
         self.ops.optimize(second, apply=True)
@@ -251,31 +198,6 @@ class LabelTests(Base):
         self.gmail.labels_list.clear()
         self.gmail.create_conflict = True
         self.assertEqual(self.ops._ensure_label("MailVault/Processed"), "Label_9")
-
-
-class CliParityTests(TestCase):
-    def test_parser_accepts_filters_on_cleanup_and_batch(self):
-        for command in (["cleanup"], ["batch", "has:attachment"]):
-            argv = ["mailvault", "--account", ACCOUNT, *command, "--types", "video,archives",
-                    "--older-than-days", "30", "--name-pattern", "*.mov", "--min-bytes", "5"]
-            with patch.object(sys, "argv", argv):
-                args = cli.command_line()
-            self.assertEqual((args.types, args.older_than_days, args.name_pattern, args.min_bytes),
-                             (["video", "archives"], 30, "*.mov", 5))
-
-    def test_bad_types_rejected(self):
-        with patch.object(sys, "argv", ["mailvault", "--account", ACCOUNT, "cleanup", "--types", "bogus"]):
-            with self.assertRaises(SystemExit):
-                cli.command_line()
-
-    def test_cleanup_plan_uses_filters(self):
-        operations = MagicMock()
-        operations.messages.list.return_value.execute.return_value = {"messages": [{"id": "m1"}]}
-        operations.optimize.return_value = {"estimated_bytes_saved": 1, "by_type": {}}
-        tools.cleanup_plan(operations, 5, 0, True, ["video"], 30, name_pattern="*.mov")
-        self.assertIn("older_than:30d", operations.messages.list.call_args.kwargs["q"])
-        kwargs = operations.optimize.call_args.kwargs
-        self.assertEqual((kwargs["kinds"], kwargs["name_pattern"]), (["video"], "*.mov"))
 
 
 class WebTests(TestCase):

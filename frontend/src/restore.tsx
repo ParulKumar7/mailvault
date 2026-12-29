@@ -33,7 +33,7 @@ export function Restore({ token, busy, account, enabled, work, setNotice }: Prop
   const [exporting, setExporting] = useState<ArchiveEntry | null>(null);
   const [exportFolder, setExportFolder] = useState('');
 
-  const PAGE = 100; // Gmail is asked about each listed email, so the list is shown a page at a time
+  const PAGE = 100;
   async function load(values = filters, more = false) {
     const params = new URLSearchParams({
       status: 'true',

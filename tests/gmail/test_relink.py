@@ -1,4 +1,5 @@
 """Rebuild Drive links from files the person downloaded from Drive; the PC backup (archive) is never read."""
+
 import hashlib
 import os
 import zipfile
@@ -14,9 +15,9 @@ from mailvault.gmail.operations import GmailOperations, Refused, parse
 from mailvault.gmail.relink import collect, read_links
 from mailvault.storage.archive import Archive
 from mailvault.storage.journal import Journal
-from tests.test_drive import Call, FakeDrive, store
-from tests.test_edge_recovery import ACCOUNT, MARK, FakeGmail, http
-from tests.test_links import body_text, build
+from tests.fakes import ACCOUNT, FakeGmail, MARK, http
+from tests.gmail.test_links import body_text, build
+from tests.storage.test_drive import Call, FakeDrive, store
 
 
 def sha(data):
@@ -135,7 +136,7 @@ class RelinkTests(TestCase):
                                store_root=self.root / "att",
                                drive=lambda folder=None: store(self.drive, folder_id=folder, cache=self.cache))
 
-    def test_scan_finds_emails_from_gmail_when_the_journal_is_empty(self):
+    def test_scan_works_without_a_journal(self):
         other = self.fresh_journal_ops()
         self.gmail.add(b"Subject: ordinary mail" + bytes([13, 10, 13, 10]) +
                        b"https://drive.google.com/file/d/abcdefghijk1234/view" + bytes([13, 10]))
@@ -154,7 +155,7 @@ class RelinkTests(TestCase):
         self.assertIn("TRASH", self.gmail.msgs[self.copy]["labelIds"])
         self.assertEqual(other.relink_scan()[0]["links"][0]["status"], "ok")
 
-    def test_first_format_emails_with_sha_in_text_are_read_exactly(self):
+    def test_reads_the_first_link_format(self):
         digest = sha(self.data)
         crlf = bytes([13, 10])
         raw = (b"Subject: old" + crlf + b"X-MailVault-Operation: abc" + crlf + crlf + b"Body" + crlf + crlf +
@@ -186,7 +187,7 @@ class RelinkTests(TestCase):
         (label_id,) = [key for key, name in names.items() if name == "MailVault/Drive links"]
         self.assertIn(label_id, self.gmail.msgs[self.copy]["labelIds"])
 
-    def test_second_check_asks_gmail_for_the_label_instead_of_searching_everything(self):
+    def test_second_check_uses_the_label(self):
         other = self.fresh_journal_ops()
         self.assertEqual(len(other.relink_scan()), 1)  # the first check searches once (and labels what it finds)
         with patch.object(GmailOperations, "_gmail_link_candidates", side_effect=AssertionError("no full search")):
@@ -196,7 +197,7 @@ class RelinkTests(TestCase):
             other.relink_scan(full=True)  # "search the whole mailbox again" still works on request
             sweep.assert_called_once()
 
-    def test_reuploaded_download_rebuilds_links_without_the_archive(self):
+    def test_rebuilds_links_without_the_archive(self):
         (old_key,) = self.drive.file_ids()
         old_url = read_links(self.gmail.msgs[self.copy]["raw"])[0].url
         self.delete_drive_files()
@@ -226,7 +227,7 @@ class RelinkTests(TestCase):
         self.assertEqual((link.url, link.sha256), (new_url, sha(self.data)))
         self.assertEqual(self.ops.relink_scan()[0]["links"][0]["status"], "ok")
 
-    def test_any_file_name_works_when_the_email_has_the_exact_list(self):
+    def test_matches_by_content_not_by_name(self):
         self.delete_drive_files()
         files = collect([self.pick("renamed by me.pdf", self.data), self.pick("other.bin", b"unrelated")])
         with self.no_archive():
@@ -234,7 +235,7 @@ class RelinkTests(TestCase):
         self.assertEqual(done["relinked"], 1)
         self.assertEqual(len(self.drive.file_ids()), 1)  # the unrelated file is not uploaded
 
-    def test_older_email_without_list_matches_by_name_size_and_prefix(self):
+    def test_older_emails_match_by_name_and_size(self):
         message = parse(self.gmail.msgs[self.copy]["raw"])
         del message[LINK_HEADER]  # an email made before the invisible list existed
         self.gmail.msgs[self.copy]["raw"] = message.as_bytes()

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { request } from './api';
 import { RelinkCard } from './relink';
-import { Collapsible, FolderField, bytes, useConfirm } from './ui';
+import { Collapsible, FolderField, bytes, plural, useConfirm } from './ui';
 
 interface Candidate {
   message_id: string;
@@ -83,7 +83,7 @@ export function Tools({ token, busy, work, setNotice }: Props) {
     const ids = plan.plan.candidates.map(item => item.message_id);
     if (
       !(await ask({
-        title: `Optimize ${ids.length} message(s)?`,
+        title: `Optimize ${plural(ids.length, 'message')}?`,
         body: <p>Each original is backed up, replaced, verified, then moved to Trash.</p>,
         confirm: 'Optimize',
         danger: true,
@@ -97,8 +97,8 @@ export function Tools({ token, busy, work, setNotice }: Props) {
       const failed = result.results.filter(item => item.error || item.state === 'not attempted').length;
       setNotice(
         failed
-          ? `Stopped early: ${failed} message(s) not completed.`
-          : `Optimized ${result.results.length} message(s).`,
+          ? `Stopped early: ${plural(failed, 'message')} not completed.`
+          : `Optimized ${plural(result.results.length, 'message')}.`,
       );
     });
   }
@@ -166,7 +166,7 @@ export function Tools({ token, busy, work, setNotice }: Props) {
         {plan && (
           <div>
             <p>
-              <strong>{plan.plan.candidates.length}</strong> message(s) eligible · estimated savings{' '}
+              <strong>{plural(plan.plan.candidates.length, 'message')}</strong> eligible · estimated savings{' '}
               <strong>{bytes(plan.plan.estimated_bytes_saved)}</strong>
             </p>
             {plan.plan.candidates.map(item => (
@@ -252,7 +252,7 @@ export function Tools({ token, busy, work, setNotice }: Props) {
                 setNotice(
                   result.ok
                     ? `Bundle verified: ${result.files} files match.`
-                    : `Bundle problem: ${result.failed.length} file(s) failed.`,
+                    : `Bundle problem: ${plural(result.failed.length, 'file')} failed.`,
                 );
               })
             }
@@ -368,7 +368,7 @@ export function Tools({ token, busy, work, setNotice }: Props) {
             disabled={busy || !undoPending}
             onClick={() => {
               void ask({
-                title: `Undo ${undoPlan?.length ?? 0} operation(s)?`,
+                title: `Undo ${plural(undoPlan?.length ?? 0, 'operation')}?`,
                 danger: true,
                 confirm: 'Undo all',
                 body: (
@@ -396,8 +396,8 @@ export function Tools({ token, busy, work, setNotice }: Props) {
         </div>
         {trash && (
           <p>
-            <strong>{bytes(trash.trashed_by_mailvault_bytes)}</strong> in Trash from {trash.messages.length} MailVault
-            message(s) · {trash.mailbox_messages_total} messages in mailbox.
+            <strong>{bytes(trash.trashed_by_mailvault_bytes)}</strong> in Trash from{' '}
+            {plural(trash.messages.length, 'MailVault message')} · {trash.mailbox_messages_total} messages in mailbox.
           </p>
         )}
         {audit &&

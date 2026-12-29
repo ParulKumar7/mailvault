@@ -1,197 +1,14 @@
 """Failure injection against the replace / undo / restore state machine with a fake Gmail."""
+
 import shutil
 import threading
 from base64 import urlsafe_b64decode, urlsafe_b64encode
-from email.message import EmailMessage
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest import TestCase
 from unittest.mock import patch
 
 from googleapiclient.errors import HttpError
-from httplib2 import Response
 
 from mailvault import tools
-from mailvault.gmail import operations as ops
-from mailvault.gmail.operations import GmailOperations
-from mailvault.storage.archive import Archive
-from mailvault.storage.journal import Journal
-
-ACCOUNT = "me@example.test"
-MARK = b"X-MailVault-Operation"
-
-
-def make_raw(subject="Hello"):
-    m = EmailMessage()
-    m["From"] = "a@x.test"
-    m["To"] = "me@example.test"
-    m["Subject"] = subject
-    m["Message-ID"] = f"<{subject}@x.test>"
-    m.set_content("body text")
-    m.add_attachment(b"A" * 5000, maintype="application", subtype="pdf", filename="a.pdf")
-    return m.as_bytes()
-
-
-def http(status):
-    return HttpError(Response({"status": status}), b"{}")
-
-
-class Req:
-    def __init__(self, fake, name, fn):
-        self.fake, self.name, self.fn = fake, name, fn
-
-    def execute(self, num_retries=0):
-        self.fake.calls.append(self.name)
-        for rule in list(self.fake.faults):
-            if rule["name"] == self.name and not rule.get("after"):
-                if rule.get("skip", 0):
-                    rule["skip"] -= 1
-                    continue
-                if not rule.get("keep"):
-                    self.fake.faults.remove(rule)
-                if rule.get("effect"):
-                    rule["effect"]()  # the side effect happens, then the response is lost
-                raise rule["error"]
-        result = self.fn()
-        for rule in list(self.fake.faults):
-            if rule["name"] == self.name and rule.get("after"):
-                self.fake.faults.remove(rule)
-                raise rule["error"]
-        return result
-
-
-class FakeLabels:
-    def __init__(self, gmail):
-        self.gmail = gmail
-        gmail.label_defs = getattr(gmail, "label_defs", {})
-
-    def list(self, userId):
-        return Req(self.gmail, "labels", lambda: {"labels": [{"id": k, "name": v} for k, v in self.gmail.label_defs.items()]})
-
-    def create(self, userId, body):
-        def go():
-            lid = f"Label_{len(self.gmail.label_defs) + 1}"
-            self.gmail.label_defs[lid] = body["name"]
-            return {"id": lid, "name": body["name"]}
-        return Req(self.gmail, "label_create", go)
-
-
-class FakeGmail:
-    def __init__(self):
-        self.msgs, self.calls, self.faults, self.n = {}, [], [], 0
-        self.lock = threading.Lock()
-
-    def add(self, raw, labels=("INBOX",), thread="t1"):
-        self.n += 1
-        mid = f"m{self.n}"
-        self.msgs[mid] = {"id": mid, "threadId": thread, "raw": raw, "labelIds": set(labels),
-                          "internalDate": "1000"}
-        return mid
-
-    def fail(self, name, error, **kw):
-        self.faults.append({"name": name, "error": error, **kw})
-
-    def users(self):
-        return self
-
-    def messages(self):
-        return self
-
-    def threads(self):
-        return self
-
-    def getProfile(self, userId):
-        return Req(self, "profile", lambda: {"emailAddress": ACCOUNT})
-
-    def get(self, userId, id, format="raw", **_):
-        if format == "minimal":  # threads().get
-            return Req(self, "thread", lambda: {"messages": [
-                {"id": k} for k, v in self.msgs.items() if v["threadId"] == id]})
-
-        def go():
-            if id not in self.msgs:
-                raise http(404)
-            m = self.msgs[id]
-            return {"id": id, "threadId": m["threadId"], "labelIds": sorted(m["labelIds"]),
-                    "internalDate": m["internalDate"], "sizeEstimate": len(m["raw"]),
-                    "raw": urlsafe_b64encode(m["raw"]).decode()}
-        return Req(self, "get", go)
-
-    def labels(self):
-        return FakeLabels(self)
-
-    def list(self, userId, q=None, pageToken=None, maxResults=100, includeSpamTrash=False, labelIds=None, **_):
-        def go():  # like Gmail: Trash and Spam are left out unless asked for; the search text is not interpreted
-            found = [{"id": k} for k, v in self.msgs.items()
-                     if (includeSpamTrash or not v["labelIds"] & {"TRASH", "SPAM"})
-                     and (not labelIds or set(labelIds) <= v["labelIds"])]
-            return {"messages": found} if found else {}
-        return Req(self, "list", go)
-
-    def insert(self, userId, body, internalDateSource=None):
-        def go():
-            with self.lock:
-                mid = self.add(urlsafe_b64decode(body["raw"]), ("INBOX", "UNREAD"), body["threadId"])
-            return {"id": mid}
-        return Req(self, "insert", go)
-
-    def modify(self, userId, id, body):
-        def go():
-            m = self.msgs[id]
-            m["labelIds"] |= set(body.get("addLabelIds", []))
-            m["labelIds"] -= set(body.get("removeLabelIds", []))
-            return {}
-        return Req(self, "modify", go)
-
-    def trash(self, userId, id):
-        def go():
-            self.msgs[id]["labelIds"] = (self.msgs[id]["labelIds"] - {"INBOX"}) | {"TRASH"}
-            return {}
-        return Req(self, "trash", go)
-
-    def untrash(self, userId, id):
-        def go():
-            self.msgs[id]["labelIds"] = (self.msgs[id]["labelIds"] - {"TRASH"}) | {"INBOX"}
-            return {}
-        return Req(self, "untrash", go)
-
-
-class RecoveryBase(TestCase):
-    def setUp(self):
-        self._t = TemporaryDirectory()
-        self.addCleanup(self._t.cleanup)
-        self.gmail = FakeGmail()
-        self.mid = self.gmail.add(make_raw())
-        self.archive = Archive(Path(self._t.name) / "arch", ACCOUNT)
-        self.journal = Journal(Path(self._t.name) / "ops.db")
-        self.ops = GmailOperations(self.gmail, self.archive, self.journal)
-        patcher = patch.object(ops, "sleep", lambda s: None)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def fail_through_backoff(self, name):
-        """A 500 that outlasts with_backoff's retries (it retries idempotent calls)."""
-        for _ in range(6):
-            self.gmail.fail(name, http(500))
-
-    def copies(self):
-        return [k for k, m in self.gmail.msgs.items() if MARK in m["raw"]]
-
-    def assert_invariant(self):
-        """Original trashed => archive verified and a stripped copy exists."""
-        original = self.gmail.msgs[self.mid]
-        if "TRASH" in original["labelIds"]:
-            raw, _ = self.archive.read(self.mid)
-            self.assertEqual(raw, original["raw"])
-            self.assertTrue(self.copies())
-            for key in self.copies():
-                self.assertNotIn(b"a.pdf", self.gmail.msgs[key]["raw"])
-
-    def assert_not_trashed(self):
-        self.assertNotIn("TRASH", self.gmail.msgs[self.mid]["labelIds"])
-
-    def pending(self):
-        return self.journal.pending(ACCOUNT)[0]
+from tests.fakes import ACCOUNT, RecoveryBase, http, make_raw
 
 
 class ReplaceFailureTests(RecoveryBase):
@@ -241,7 +58,7 @@ class ReplaceFailureTests(RecoveryBase):
         self.assertEqual(self.ops.run(self.pending()["id"])["state"], "complete")
         self.assert_invariant()
 
-    def test_ctrl_c_during_verify_leaves_original_active_and_resumable(self):
+    def test_ctrl_c_during_verify_is_resumable(self):
         self.gmail.fail("get", KeyboardInterrupt(), skip=3)
         with self.assertRaises(KeyboardInterrupt):
             self.ops.optimize(self.mid, apply=True)
@@ -411,7 +228,7 @@ class VerifyAllAndBatchTests(RecoveryBase):
         plan = tools.batch_plan_ids(Fast(), [f"x{i}" for i in range(1000)])
         self.assertEqual(len(plan["candidates"]), 1000)
 
-    def test_batch_ctrl_c_propagates_after_completed_items_are_journaled(self):
+    def test_ctrl_c_keeps_completed_batch_items(self):
         second = self.gmail.add(make_raw("Two"), thread="t2")
         self.gmail.fail("get", KeyboardInterrupt(), skip=4 + 3)
         with self.assertRaises(KeyboardInterrupt):

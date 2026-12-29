@@ -115,7 +115,7 @@ class Journal:
                                    (account.casefold(),)).fetchone()
         try:
             found = json.loads(row["presets"]) if row else []
-        except ValueError:  # damaged stored text must not break the page; the user can save presets again
+        except ValueError:  # unreadable value: use the default
             return []
         return [item for item in found if isinstance(item, dict)] if isinstance(found, list) else []
 

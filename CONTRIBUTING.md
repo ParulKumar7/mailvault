@@ -32,7 +32,7 @@ mailvault/
   web/        local web server and sign-in session
 frontend/     dashboard (React, TypeScript, Vite)
 scripts/      build a shareable zip, run a demo with a fake Gmail
-tests/        Python tests
+tests/        Python tests by area: gmail, storage, web
 site/         home page and privacy policy
 ```
 

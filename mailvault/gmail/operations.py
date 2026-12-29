@@ -22,7 +22,7 @@ COPY_HEADERS = ("From", "Sender", "To", "Cc", "Bcc", "Reply-To", "Date",
                 "Subject", "Message-ID", "In-Reply-To", "References")
 RETRYABLE = {429, 500, 502, 503, 504}
 PROCESSED_LABEL = "MailVault/Processed"
-DRIVE_LABEL = "MailVault/Drive links"  # on every email copy with Drive links, so Gmail can list them instantly
+DRIVE_LABEL = "MailVault/Drive links"
 
 
 class Refused(ValueError):
@@ -102,7 +102,7 @@ def decode(message):
 
 class GmailOperations:
     def __init__(self, gmail, archive: Archive, journal: Journal, store_root=None, drive=None):
-        self.drive = drive  # callable(folder_id=None) -> DriveStore, or None when Drive is not connected
+        self.drive = drive  # callable(folder_id=None) -> DriveStore or None
         self._drive_stores = {}
         self.store_root = store_root  # folder for linked attachments (None: links unavailable)
         self.gmail = gmail.users()
@@ -131,7 +131,7 @@ class GmailOperations:
         kinds = None if kinds is None else sorted(set(kinds))
         store = self._open_store(links) if links else None
         collected = []
-        # A Drive link only exists after the upload, so the first pass uses a placeholder link.
+        # The Drive link exists only after the upload; use a placeholder first.
         link_for = None if store is None else ((lambda name, digest: PLACEHOLDER_LINK) if store.kind == "drive" else store.url)
         stripped = strip_attachments(raw, selected, min_bytes=min_bytes, note=note, kinds=kinds, report=report,
                                      links=link_for, collected=collected, name_pattern=name_pattern)
@@ -153,7 +153,6 @@ class GmailOperations:
         if label:
             options["add_label"] = PROCESSED_LABEL
         if store:
-            # Written and hash-verified before the journal starts, so before anything can be trashed.
             self._save_links(store, collected)
             options["link_store"] = store.spec()
         done = self._start("optimize", source, message_id, selected, options)
@@ -214,7 +213,6 @@ class GmailOperations:
         if optimized["kind"] == "relink" and optimized["state"] == "complete":
             if optimized["details"]["candidate_id"] != optimized_id:
                 raise ValueError("This message is not the verified replacement for the selected backup.")
-            # The copy with rebuilt Drive links stands in for the first shortened copy.
             optimized = {**self.journal.get(optimized["details"]["root_operation"], self.archive.account),
                          "relinked_copy": optimized_id}
         if (optimized["kind"] != "optimize" or optimized["state"] != "complete"
@@ -224,8 +222,8 @@ class GmailOperations:
         if not apply:
             return {"message_id": optimized_id, "original_id": original_id,
                     "original_eml_bytes": manifest["size"]}
-        # Preserve the current optimized email as well, in case the restore is undone.
-        self.archive.backup(decode(source), {**source, "mailvault_copy": True})  # not a user original: Restore lists skip it
+        # Keep the current copy too, so the restore can be undone.
+        self.archive.backup(decode(source), {**source, "mailvault_copy": True})  # hidden from Restore lists
         return self._start("restore", source, original_id, None)
 
     def _start(self, kind, source, original_id, selected, options=None):
@@ -287,7 +285,7 @@ class GmailOperations:
             if len(candidates) > 1:
                 return operation
             if not candidates and retry_insert:
-                # Thread views can lag behind an insert whose response was lost: wait, look again.
+                # Threads can lag behind an insert, so look again.
                 sleep(5)
                 candidates = self._candidates(details["thread_id"], operation_id)
                 if len(candidates) > 1:
@@ -326,7 +324,7 @@ class GmailOperations:
                 except HttpError as error:
                     if error.resp.status not in {400, 404} or not details.get("label_id"):
                         raise
-                    # The Processed label was deleted after it was journaled: make it again and retry once.
+                    # The label was deleted meanwhile: recreate it and retry once.
                     expected = (expected - {details["label_id"]}) | {self._ensure_label(details["add_label"])}
                     details["label_id"] = next(iter(expected - source_expected))
                     relabel()
@@ -340,7 +338,7 @@ class GmailOperations:
         if (checksum(decode(source)) != details["source_sha256"]
                 or ("TRASH" not in source_labels and source_labels != source_expected)
                 or source["threadId"] != details["thread_id"]):
-            # Gmail drops INBOX when trashing, so a source trashed before a crash keeps no labels to compare.
+            # Gmail drops INBOX when trashing, so there may be no labels to compare.
             raise ValueError("The source changed while the operation was pending.")
         if state == "verified":
             advance("trashing")
@@ -437,7 +435,7 @@ class GmailOperations:
             body["threadId"] = details["thread_id"]
         if details.get("insert_labels"):
             body["labelIds"] = details["insert_labels"]
-        # Deliberately not with_backoff: a lost insert response must be reconciled, never blindly repeated.
+        # No with_backoff here: a retry could create a duplicate.
         return self.messages.insert(userId="me", internalDateSource="dateHeader", body=body).execute(num_retries=0)
 
     def _expected_copy(self, operation):
@@ -530,7 +528,7 @@ class GmailOperations:
         self.journal.advance(operation_id, state, "undone", details)
         return self.journal.get(operation_id, self.archive.account)
 
-    # Relink: new Drive links from files the person downloaded from Drive (the PC backup is not used)
+    # Relink
 
     def _live_link_copies(self):
         """(operation, copy id) for every current MailVault copy whose links point to Google Drive."""
@@ -562,7 +560,7 @@ class GmailOperations:
                  "match": picked.name if picked else None, "reason": reason}
                 for link, status, picked, reason in plan]
 
-    MAX_GMAIL_SWEEP = 5000  # newest active messages checked; Gmail's own text search does not index these links
+    MAX_GMAIL_SWEEP = 5000  # Gmail search doesn't index these links
     MAILVAULT_HEADERS = ("X-MailVault-Operation", "X-MailVault-Link")
 
     def _gmail_link_candidates(self, progress=None, should_stop=None):
@@ -630,14 +628,13 @@ class GmailOperations:
         emails, seen, untagged = [], set(), []
         drive_label = self._existing_label_id(DRIVE_LABEL)
         sources = [(operation, copy_id) for operation, copy_id in self._live_link_copies()]
-        if copy_ids is not None:  # re-check just these emails; no search through the mailbox
+        if copy_ids is not None:
             wanted = set(copy_ids)
             sources = [(operation, copy_id) for operation, copy_id in sources if copy_id in wanted]
             sources += [(None, copy_id) for copy_id in copy_ids if copy_id not in {c for _, c in sources}]
         else:
             journaled = {copy_id for _, copy_id in sources}
-            # Normally Gmail lists the labelled copies at once; the slow header search over every message runs the
-            # first time (it also labels what it finds) or when asked for.
+            # Use the label when possible; the header search reads every message.
             sweep = full or not self._indexed()
             found = self._gmail_link_candidates(progress, should_stop) if sweep else self._labeled_candidates(drive_label)
             for copy_id in found:
@@ -711,7 +708,7 @@ class GmailOperations:
             return {**summary, "relinked": 0, "operation": None}
         store.ensure_folder()
         replacements = {}
-        for start in range(0, len(uploads), 8):  # a few at a time, but never all the file bytes in memory at once
+        for start in range(0, len(uploads), 8):  # limits memory use
             batch = [(link, picked, picked.read()) for link, picked in uploads[start:start + 8]]
             for _, picked, _ in batch:
                 store.forget(picked.sha256)
@@ -833,7 +830,7 @@ class GmailOperations:
         self.journal.advance(operation_id, state, "undone", details)
         return self.journal.get(operation_id, self.archive.account)
 
-    # Reinsert: put the archived original back as a new message when Gmail no longer has it
+    # Reinsert
 
     UNINSERTABLE = {"TRASH", "SPAM", "DRAFT"}
 
@@ -866,7 +863,7 @@ class GmailOperations:
                 raise
         else:
             raise ValueError("The original is still in Gmail; use restore or undo instead.")
-        for item in self.journal.history(self.archive.account):  # the shortened copy is still live: Restore, not a duplicate
+        for item in self.journal.history(self.archive.account):  # the copy still exists: use Restore
             if item["kind"] == "optimize" and item["state"] == "complete" and item["message_id"] == original_id:
                 try:
                     live = self._get(item["details"]["candidate_id"])

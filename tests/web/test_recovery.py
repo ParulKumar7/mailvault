@@ -2,6 +2,7 @@
 
 Fakes and TestClient only; no network.
 """
+
 import json
 import socket
 import threading
@@ -23,7 +24,7 @@ from mailvault.storage.drive import DriveError, token_path
 from mailvault.storage.journal import Journal
 from mailvault.web.server import create_app, create_hub
 from mailvault.web.session import SessionGuard
-from tests.test_edge_recovery import ACCOUNT, MARK, FakeGmail, http, make_raw
+from tests.fakes import ACCOUNT, FakeGmail, MARK, http, make_raw
 
 
 class WebBase(TestCase):
@@ -77,7 +78,7 @@ class WebBase(TestCase):
 
 
 class InterruptedRunTests(WebBase):
-    def test_killed_mid_run_is_visible_recoverable_and_never_duplicates(self):
+    def test_killed_run_can_be_resumed(self):
         for _ in range(6):  # outlasts the backoff: the process "dies" just before Trash
             self.gmail.fail("trash", http(500))
         self.assertEqual(self.optimize().status_code, 502)
@@ -94,7 +95,7 @@ class InterruptedRunTests(WebBase):
         self.assertEqual(len(self.copies()), 1)
         self.assertEqual(self.client.get("/api/operations?pending=true").json(), [])
 
-    def test_lost_insert_response_is_not_inserted_twice_on_resume(self):
+    def test_lost_insert_response_is_not_repeated(self):
         self.gmail.fail("insert", TimeoutError("timed out"))
         self.assertEqual(self.optimize().status_code, 503)  # plain "cannot reach Google" message
         self.assertEqual(self.trashed(), [])
@@ -104,7 +105,7 @@ class InterruptedRunTests(WebBase):
         self.client.post(f"/api/operations/{pending[0]['id']}/resume", json={"apply": True})
         self.assertLessEqual(len(self.copies()), 1)
 
-    def test_two_copies_of_the_app_cannot_run_the_same_message_twice(self):
+    def test_two_copies_cannot_run_the_same_message(self):
         journal = Journal(self.args.state / "operations.sqlite3")
         other = Journal(self.args.state / "operations.sqlite3")
         journal.start(ACCOUNT, "m1", "optimize", {})
@@ -113,7 +114,7 @@ class InterruptedRunTests(WebBase):
 
 
 class SimultaneousRunTests(WebBase):
-    def test_second_run_is_refused_clearly_while_the_first_is_busy(self):
+    def test_second_run_is_refused_while_busy(self):
         second = self.gmail.add(make_raw("Two"), thread="t2")
         entered, release = threading.Event(), threading.Event()
         real_insert = self.gmail.insert
@@ -151,7 +152,7 @@ class AccountMistakeTests(WebBase):
             self.assertIn("not connected", response.json()["detail"])
         self.untouched()
 
-    def test_signed_in_as_a_different_google_account_is_refused_by_name(self):
+    def test_wrong_google_account_is_refused(self):
         wrong = SimpleNamespace(account="other@example.test", state=self.args.state, archive=self.args.archive,
                                 port=8765)
         client = TestClient(create_app(wrong, connector=self.make_ops), base_url="http://127.0.0.1:8765",
@@ -166,7 +167,7 @@ class AccountMistakeTests(WebBase):
 
 
 class GoogleSignInTests(WebBase):
-    def test_expired_sign_in_on_connect_gives_plain_reconnect_not_lock_screen(self):
+    def test_expired_sign_in_asks_to_reconnect(self):
         def refuse(*_):
             raise RefreshError("invalid_grant: Token has been expired or revoked.")
 
@@ -231,7 +232,7 @@ class LocalDiskTests(WebBase):
         self.assertIn("free space", response.json()["detail"])
         self.untouched()
 
-    def test_archive_folder_moved_or_deleted_refuses_before_any_gmail_change(self):
+    def test_missing_archive_folder_is_refused(self):
         self.assertEqual(self.optimize().status_code, 200)
         second = self.gmail.add(make_raw("Two"), thread="t2")
         inserts = self.count("insert")
@@ -242,7 +243,7 @@ class LocalDiskTests(WebBase):
         self.assertEqual(self.count("insert"), inserts)
         self.assertNotIn(second, self.trashed())
 
-    def test_unplugged_drive_or_unusable_folder_refuses_before_any_gmail_change(self):
+    def test_unusable_folder_is_refused(self):
         blocker = Path(self.tmp.name) / "not-a-folder"
         blocker.write_bytes(b"x")  # the archive "drive" cannot be created beneath a file
         self.args.archive = blocker / "archive"
@@ -274,7 +275,7 @@ class DriveMistakeTests(WebBase):
         self.assertIn("Google Drive", response.json()["detail"])
         self.untouched()
 
-    def test_drive_folder_trashed_or_disconnected_mid_run_trashes_nothing(self):
+    def test_lost_drive_folder_trashes_nothing(self):
         token_path(self.args.state, self.archive.directory.name).write_bytes(b"x")
 
         def broken(folder=None):
@@ -303,7 +304,7 @@ class RestoreMistakeTests(WebBase):
         self.assertEqual(response.status_code, 409)
         self.assertIn("Re-insert", response.json()["detail"])
 
-    def test_archive_offers_reinsert_when_nothing_is_left_in_gmail(self):
+    def test_archive_offers_reinsert(self):
         _, candidate = self.done()
         del self.gmail.msgs[candidate]
         del self.gmail.msgs[self.mid]
@@ -364,7 +365,7 @@ class UndoAllProtectionTests(WebBase):
         self.assertEqual((response.status_code, response.json()), (200, []))
 
 
-class SelectionEdgeTests(WebBase):
+class SelectionTests(WebBase):
     def test_empty_huge_and_zero_selections(self):
         for path, body in (("/api/cleanup/run", {"items": []}),
                            ("/api/cleanup/plan", {"limit": 10**9}), ("/api/cleanup/plan", {"limit": 0}),
@@ -405,7 +406,7 @@ class InputHygieneTests(TestCase):
     NASTY = ["\x00\x07\x1b[31m", "a" * 100, "日本語 ‮\U0001f600 ñ", "x\" OR in:trash \"", "\\\" -in:inbox", "\r\nfrom:evil",
              "{}()[]<>|;`$", "%00%0a"]
 
-    def test_search_fields_never_500_and_never_break_out_of_their_quotes(self):
+    def test_search_fields_are_quoted(self):
         for text in self.NASTY:
             for field in ("q", "sender", "label", "name_pattern"):
                 response = self.client.get("/api/attachments", params={field: text})
@@ -445,7 +446,7 @@ class InputHygieneTests(TestCase):
         self.assertEqual(self.client.get("/api/presets").json()["presets"][0]["name"], "日本語 \U0001f600")
         self.assertEqual(put(*[f"p{i}" for i in range(51)]).status_code, 422)
 
-    def test_preset_text_with_control_characters_never_reaches_gmail_raw(self):
+    def test_preset_control_characters_are_removed(self):
         filters = {"q": "report\x00\nfrom:evil", "sender": "x\"y\x07", "label": "L\x1b", "name_pattern": ""}
         self.client.put("/api/presets", json={"presets": [{"name": "p", "filters": filters}]})
         response = self.client.post("/api/cleanup/plan", json={"preset": "p"})
@@ -475,7 +476,7 @@ class StaleSessionTests(TestCase):
         return TestClient(create_hub(self.args, self.accounts, connector=lambda *a: MagicMock(), guard=guard),
                           base_url="http://127.0.0.1:8765", follow_redirects=False, raise_server_exceptions=False)
 
-    def test_old_tab_after_restart_gets_a_reopen_message_and_old_link_a_friendly_page(self):
+    def test_old_tab_and_old_link_after_restart(self):
         first = SessionGuard()
         old = self.client(first)
         token = old.get(f"/?key={first.launch_key}").headers["location"].removeprefix("/#session=")
@@ -496,7 +497,7 @@ class StaleSessionTests(TestCase):
         self.assertEqual(self.client(guard).get(f"/?key={guard.launch_key}").status_code, 403)
 
     def test_locked_screen_tells_the_user_how_to_reopen(self):
-        source = (Path(__file__).resolve().parent.parent / "frontend" / "src" / "main.tsx").read_text(encoding="utf-8")
+        source = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "main.tsx").read_text(encoding="utf-8")
         self.assertIn("reopen MailVault", source)
 
 
@@ -504,18 +505,18 @@ class ExpectationTextTests(TestCase):
     def test_space_drive_and_file_links_are_explained(self):
         from mailvault.tools import EXPLAIN_TRASH
         self.assertIn("empty Gmail Trash", EXPLAIN_TRASH)
-        src = Path(__file__).resolve().parent.parent / "frontend" / "src"
+        src = Path(__file__).resolve().parents[2] / "frontend" / "src"
         cleanup = (src / "cleanup.tsx").read_text(encoding="utf-8")
         self.assertIn("Gmail on the web may not open them", cleanup)
         self.assertIn("private to you", cleanup)
         self.assertIn("empty Trash in Gmail", (src / "main.tsx").read_text(encoding="utf-8"))
         self.assertIn("empty Trash in Gmail", (src / "tools.tsx").read_text(encoding="utf-8"))
 
-    def test_local_links_are_file_urls_and_drive_links_are_never_shared(self):
+    def test_drive_links_are_not_shared(self):
         from mailvault.storage.store import LocalStore
         with TemporaryDirectory() as folder:
             self.assertTrue(LocalStore(folder).url("a.pdf", "0" * 64).startswith("file:///"))
-        drive_source = (Path(__file__).resolve().parent.parent / "mailvault/storage/drive.py").read_text(encoding="utf-8")
+        drive_source = (Path(__file__).resolve().parents[2] / "mailvault/storage/drive.py").read_text(encoding="utf-8")
         self.assertNotIn("permissions()", drive_source)
         self.assertNotIn(".permissions", drive_source)
 

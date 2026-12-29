@@ -56,7 +56,7 @@ class ArchiveIndex:
         return database
 
     def _entry(self, message_id):
-        try:  # cheap pre-check: MailVault's own stripped copy (kept only so a restore can be undone) is flagged
+        try:  # MailVault's own copies are flagged
             flagged = json.loads((self.archive.path(message_id) / "manifest.json").read_text(encoding="utf-8"))
             if flagged.get("gmail", {}).get("mailvault_copy"):
                 return None
@@ -82,7 +82,7 @@ class ArchiveIndex:
             known = {row[0] for row in database.execute(
                 "SELECT message_id FROM archived_messages WHERE account = ?", (self.archive.account,))}
         fresh = []
-        try:  # one directory listing; known ids are skipped without touching their files
+        try:
             with os.scandir(self.archive.directory) as listing:
                 names = sorted(entry.name for entry in listing if entry.is_dir() and not entry.name.startswith("."))
         except OSError:

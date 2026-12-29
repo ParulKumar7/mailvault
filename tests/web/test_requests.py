@@ -9,13 +9,13 @@ from unittest.mock import MagicMock
 from fastapi.testclient import TestClient
 
 from mailvault.accounts import Accounts
-from mailvault.storage.archive import Archive, checksum
+from mailvault.storage.archive import checksum
 from mailvault.tools import restore_bundle
 from mailvault.web.server import create_hub, ensure_port_free
 from mailvault.web.session import SessionGuard
 
 
-class EdgeBase(TestCase):
+class Base(TestCase):
     connector = staticmethod(lambda *a: MagicMock())
 
     def setUp(self):
@@ -32,7 +32,7 @@ class EdgeBase(TestCase):
         self.h = {"x-mailvault-session": token, "x-mailvault-account": "a@example.test"}
 
 
-class RequestValidationTests(EdgeBase):
+class RequestValidationTests(Base):
     def test_bad_json_and_wrong_types_are_422_not_500(self):
         for body in (b"{not json", b"[]", b'{"directory": 5}', b'{"parts": "x"}'):
             response = self.client.post("/api/tools/bundle/verify", headers={**self.h, "content-type": "application/json"},
@@ -98,7 +98,7 @@ class PortTests(TestCase):
         ensure_port_free(port)
 
 
-class Boom(EdgeBase):
+class ServerErrorTests(Base):
     connector = staticmethod(lambda *a: (_ for _ in ()).throw(RuntimeError(r"secret C:\path\token")))
 
     def test_unexpected_error_gives_one_generic_response(self):
@@ -108,14 +108,14 @@ class Boom(EdgeBase):
         self.assertNotIn("token", response.text)
 
 
-class BodyLimitTests(EdgeBase):
+class BodyLimitTests(Base):
     def test_oversized_body_is_413(self):
         response = self.client.post("/api/tools/bundle/verify", headers={**self.h, "content-type": "application/json"},
                                     content=b" " * 1_048_577)
         self.assertEqual(response.status_code, 413)
 
 
-class FilterValidationTests(EdgeBase):
+class FilterValidationTests(Base):
     def test_unknown_kind_and_bad_age_are_422(self):
         for body in ({"kinds": ["exe"]}, {"older_than_days": -1}, {"kinds": "images"}):
             response = self.client.post("/api/cleanup/plan", headers={**self.h, "content-type": "application/json"},

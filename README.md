@@ -47,9 +47,16 @@ Trash.
    can turn that off.
 3. **Trash.** Only then does it move the original to Gmail's Trash. It never deletes mail permanently.
 
-| Pick attachments yourself | Preview before anything changes |
-| --- | --- |
-| ![List of attachments sorted by size](docs/screenshots/attachments.png) | ![Preview showing how much space will be freed](docs/screenshots/cleanup-plan.png) |
+<table>
+  <tr>
+    <th width="50%">Pick attachments yourself</th>
+    <th width="50%">Preview before anything changes</th>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/readme-pick.png" alt="List of attachments sorted by size" width="100%"></td>
+    <td width="50%"><img src="docs/screenshots/readme-preview.png" alt="Preview showing how much space will be freed" width="100%"></td>
+  </tr>
+</table>
 
 Screenshots use made-up emails.
 

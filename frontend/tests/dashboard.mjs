@@ -488,6 +488,10 @@ try {
   });
   await page.getByText('Nothing was changed in Gmail.').waitFor();
   await page.screenshot({ path: fileURLToPath(new URL('attachments.png', screenshots)) });
+  await page.screenshot({
+    path: fileURLToPath(new URL('readme-pick.png', screenshots)),
+    clip: { x: 130, y: 469, width: 1180, height: 520 }, // README pair: keep both the same size
+  });
   await page.getByRole('button', { name: 'Remove 2 attachments (41 MB)' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('heading', { name: 'Remove from mailvault@example.test?' }).waitFor();
@@ -541,7 +545,11 @@ try {
   await page.getByText('freeing about').waitFor();
   assert.deepEqual(planBodies[0].kinds, ['images', 'documents', 'spreadsheets', 'archives', 'audio', 'other']);
   assert.equal(planBodies[0].min_bytes, 1_000_000);
-  await page.screenshot({ path: fileURLToPath(new URL('cleanup-plan.png', screenshots)), clip: { x: 0, y: 0, width: 1440, height: 740 } });
+  await page.screenshot({ path: fileURLToPath(new URL('cleanup-plan.png', screenshots)) });
+  await page.screenshot({
+    path: fileURLToPath(new URL('readme-preview.png', screenshots)),
+    clip: { x: 130, y: 214, width: 1180, height: 520 }, // README pair: keep both the same size
+  });
   await page.getByRole('button', { name: 'Remove attachments from 2 email(s)' }).click();
   await page.getByRole('dialog').waitFor();
   await page.screenshot({ path: fileURLToPath(new URL('confirm.png', screenshots)) });

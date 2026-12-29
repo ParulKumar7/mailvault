@@ -19,7 +19,7 @@ const AGES: [string, number][] = [
 ];
 const SORTS: [string, string][] = [
   ['date', 'Date'],
-  ['bytes', 'Size'],
+  ['size', 'Size'],
   ['name', 'Name'],
   ['sender', 'Sender'],
 ];

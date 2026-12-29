@@ -105,7 +105,7 @@ def batch_plan_ids(operations, ids, min_bytes=0, note=False, kinds=None, links=F
             except ValueError as error:
                 if links or not (note and "plain-text body" in str(error)):
                     raise
-                effective = False  # HTML-only mail cannot carry the note
+                effective = False  # no text body for the note
                 preview = operations.optimize(message_id, min_bytes=min_bytes, note=False, kinds=kinds, **extra)
         except (ProtectedMessage, ValueError) as error:
             if "No eligible attachments" in str(error):

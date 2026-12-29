@@ -519,7 +519,7 @@ def _removed(archive, details):
         link = details.get("link_store")
         strip_attachments(raw, None if selected is None else {tuple(path) for path in selected},
                           min_bytes=details.get("min_bytes", 0), note=bool(details.get("note")),
-                          kinds=details.get("kinds"), report=report, name_pattern=details.get("name_pattern"),
+                          html_note=details.get("html_note", False), kinds=details.get("kinds"), report=report, name_pattern=details.get("name_pattern"),
                           links=(lambda name, digest: "https://example.invalid/") if link else None)
         message = parse(raw)
         return len(report), sum(size for _, size in report), str(message["Subject"] or ""), str(message["From"] or "")

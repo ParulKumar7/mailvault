@@ -34,6 +34,12 @@ tests in `tests/` cover them.
 - A dashboard run never removes more than its preview showed: each item carries its planned size and is refused if
   it grew. The CLI's `cleanup --apply` re-checks the mailbox with the same rules instead.
 
+## The note
+
+The optional note lists the removed files in both the plain-text and the HTML body, because Gmail shows the HTML one.
+Undo and resume rebuild the copy and compare it, so the journal records `html_note`; copies made without it are rebuilt
+in the old format.
+
 ## Google Drive links
 
 - Separate consent with only `drive.file` (files MailVault creates), a separate encrypted token, and a refusal of

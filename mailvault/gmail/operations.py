@@ -133,7 +133,7 @@ class GmailOperations:
         collected = []
         # The Drive link exists only after the upload; use a placeholder first.
         link_for = None if store is None else ((lambda name, digest: PLACEHOLDER_LINK) if store.kind == "drive" else store.url)
-        stripped = strip_attachments(raw, selected, min_bytes=min_bytes, note=note, kinds=kinds, report=report,
+        stripped = strip_attachments(raw, selected, min_bytes=min_bytes, note=note, html_note=note, kinds=kinds, report=report,
                                      links=link_for, collected=collected, name_pattern=name_pattern)
         if stripped == raw:
             raise Refused("No eligible attachments were selected.")
@@ -148,6 +148,8 @@ class GmailOperations:
         self._require_archive()
         self.archive.backup(raw, source)
         options = {"min_bytes": min_bytes, "note": note, "kinds": kinds}
+        if note and not store:
+            options["html_note"] = True  # absent for copies made before the note was added to the HTML body
         if name_pattern:
             options["name_pattern"] = name_pattern
         if label:
@@ -445,7 +447,7 @@ class GmailOperations:
             selected = details["selected"]
             raw = strip_attachments(raw, None if selected is None else {tuple(path) for path in selected},
                                     min_bytes=details.get("min_bytes", 0), note=details.get("note", False),
-                                    kinds=details.get("kinds"), name_pattern=details.get("name_pattern"),
+                                    html_note=details.get("html_note", False), kinds=details.get("kinds"), name_pattern=details.get("name_pattern"),
                                     links=self._open_store(details["link_store"]).url if details.get("link_store") else None)
         outgoing = parse(raw)
         del outgoing[OPERATION_HEADER]

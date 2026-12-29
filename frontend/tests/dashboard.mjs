@@ -455,9 +455,9 @@ try {
   await page.getByLabel('Attachment size').selectOption('0');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   await page.getByLabel('Select handover.pdf').waitFor();
-  await page.getByLabel('Sort by').selectOption('bytes');
+  await page.getByLabel('Sort by').selectOption('size');
   await page.getByLabel('Select handover.pdf').waitFor();
-  assert.equal(attachmentQueries.at(-1).sort, 'bytes');
+  assert.equal(attachmentQueries.at(-1).sort, 'size');
 
   // Presets
   await page.getByLabel('Save current filters as').fill('Big files');

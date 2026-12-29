@@ -129,9 +129,17 @@ def _size_text(size: int) -> str:
     return f"{size} B"
 
 
+def _append_html(part, block: str) -> None:
+    html = body_text(part)
+    closing = list(re.finditer(r"</body\s*>", html, re.IGNORECASE))  # positions in the original text
+    html = html + block if not closing else html[:closing[-1].start()] + block + html[closing[-1].start():]
+    part.set_content(html, subtype="html", charset="utf-8")
+
+
 def strip_attachments(raw: bytes, selected: set[tuple[int, ...]] | None = None, *,
                       min_bytes: int = 0, note: bool = False, kinds=None, report=None,
-                      links=None, collected=None, name_pattern=None) -> bytes:
+                      links=None, collected=None, name_pattern=None,
+                      html_note: bool = False) -> bytes:
     """Remove explicit file attachments, keeping related and inline content intact.
 
     Attachment paths are zero-based indexes through the MIME containers.
@@ -154,6 +162,7 @@ def strip_attachments(raw: bytes, selected: set[tuple[int, ...]] | None = None, 
     message = BytesParser(policy=policy.SMTPUTF8).parsebytes(raw)
     removed: set[tuple[int, ...]] = set()
     notes: list[str] = []
+    removed_files: list[tuple[str, int]] = []
     items: list[tuple[str, int, str, str | None]] = []
     collected_removed: list[bytes] = []
     cids = referenced_cids(message)
@@ -200,6 +209,7 @@ def strip_attachments(raw: bytes, selected: set[tuple[int, ...]] | None = None, 
                 label = " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", child.get_filename() or "attachment").split())
                 digest = sha256(data).hexdigest()
                 notes.append(f"- {label} ({len(data)} bytes, SHA-256 {digest})")
+                removed_files.append((label, len(data)))
                 url = None
                 if links is not None:
                     url = links(child.get_filename() or "attachment", digest) if callable(links) else links.get(digest)
@@ -253,18 +263,27 @@ def strip_attachments(raw: bytes, selected: set[tuple[int, ...]] | None = None, 
                     f'<span style="color:#5f6368">({_size_text(size)})</span><br><small>{escape(url)}</small></div>'
                     for label, size, digest, url in items)
             block = f'<div style="margin-top:16px;padding-top:8px;border-top:1px solid #dadce0"><div style="color:#5f6368;font-size:12px">Attachments</div>{rows}</div>'
-            html = body_text(html_body)
-            closing = list(re.finditer(r"</body\s*>", html, re.IGNORECASE))  # positions in the original text
-            html = html + block if not closing else html[:closing[-1].start()] + block + html[closing[-1].start():]
-            html_body.set_content(html, subtype="html", charset="utf-8")
+            _append_html(html_body, block)
     elif note and notes:
         body = message.get_body(preferencelist=("plain",))
-        if body is None:
+        html_body = message.get_body(preferencelist=("html",)) if html_note else None
+        if body is None and html_body is None:
             raise ValueError("A visible note needs a plain-text body; use no note for this message.")
         footer = ("\r\n\r\n[MailVault removed these attachments; the originals are in the "
                   "local MailVault archive:]\r\n" + "\r\n".join(notes) + "\r\n")
-        body.set_content(body_text(body) + footer, subtype="plain",
-                         charset="utf-8")
+        if body is not None:
+            body.set_content(body_text(body) + footer, subtype="plain", charset="utf-8")
+        if html_body is not None:
+            rows = "".join(f'<div style="margin:4px 0">{escape(label)} <span style="color:#5f6368">({_size_text(size)})'
+                           "</span></div>" for label, size in removed_files)
+            block = ('<div style="margin-top:16px;padding-top:8px;border-top:1px solid #dadce0">'
+                     '<div style="color:#5f6368;font-size:12px">Attachments removed by MailVault. '
+                     f"The originals are in your MailVault backup.</div>{rows}</div>")
+            try:
+                _append_html(html_body, block)
+            except ValueError:  # unreadable charset: the plain text still has the note
+                if body is None:
+                    raise
     if selected is not None and removed != selected:
         raise ValueError("At least one selected part is missing or protected.")
     if not removed:

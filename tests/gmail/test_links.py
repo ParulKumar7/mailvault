@@ -335,11 +335,10 @@ class OperationLinkTests(TestCase):
         with self.assertRaises(ValueError):
             plain.optimize(self.add([("a.bin", b"A" * 100)]), links=True)
 
-    def test_html_only_works_with_links_only(self):
-        mid = self.add([("a.bin", b"A" * 100)], plain=False)
-        with self.assertRaisesRegex(ValueError, "plain-text body"):
-            self.ops.optimize(mid, note=True)
-        self.assertEqual(self.ops.optimize(mid, apply=True, links=True)["state"], "complete")
+    def test_html_only_mail_takes_links_or_a_note(self):
+        for options in ({"links": True}, {"note": True}):
+            mid = self.add([("a.bin", b"A" * 100)], plain=False)
+            self.assertEqual(self.ops.optimize(mid, apply=True, **options)["state"], "complete")
 
 
 class ToolsLinkTests(TestCase):

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import uvicorn
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT), str(ROOT / "tests")]  # the fake Gmail lives in the tests
+sys.path.insert(0, str(ROOT))  # the fake Gmail lives in the tests
 
 from mailvault.accounts import Accounts  # noqa: E402
 from mailvault.gmail.operations import GmailOperations  # noqa: E402
@@ -21,8 +21,8 @@ from mailvault.storage.archive import Archive  # noqa: E402
 from mailvault.storage.drive import DriveStore, token_path  # noqa: E402
 from mailvault.web.server import create_hub  # noqa: E402
 from mailvault.web.session import SecurityLog, SessionGuard  # noqa: E402
-from test_drive import FakeDrive  # noqa: E402
-from test_edge_recovery import ACCOUNT, FakeGmail, Req, http  # noqa: E402
+from tests.fakes import ACCOUNT, FakeGmail, Req, http  # noqa: E402
+from tests.storage.test_drive import FakeDrive  # noqa: E402
 
 
 def b64(b):

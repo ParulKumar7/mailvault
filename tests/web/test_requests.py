@@ -1,3 +1,4 @@
+import re
 import json
 import socket
 from pathlib import Path
@@ -121,3 +122,13 @@ class FilterValidationTests(Base):
             response = self.client.post("/api/cleanup/plan", headers={**self.h, "content-type": "application/json"},
                                         content=json.dumps(body).encode())
             self.assertEqual(response.status_code, 422, body)
+
+
+class SortOptionTests(Base):
+    def test_every_sort_option_in_the_page_is_accepted(self):
+        source = (Path(__file__).resolve().parents[2] / "frontend/src/attachments.tsx").read_text(encoding="utf-8")
+        options = re.findall(r"\['(\w+)',", source.split("const SORTS")[1].split("];")[0])
+        self.assertIn("size", options)
+        for option in options:
+            response = self.client.get("/api/attachments", params={"sort": option})
+            self.assertNotEqual(response.status_code, 422, option)
